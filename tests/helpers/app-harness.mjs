@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import * as data from '../../dist/data.js';
 import * as healthUI from '../../dist/health-ui.js';
+import * as aiUI from '../../dist/ai-ui.js';
 import * as bodyUI from '../../dist/body-ui.js';
 import * as performance from '../../dist/performance.js';
 import * as recordsUI from '../../dist/records-ui.js';
@@ -84,10 +85,10 @@ export function createAppHarness(database = data.initial(), {storage = new Stora
     get(name) { return this.fields[name] ?? null; }
     has(name) { return Object.hasOwn(this.fields, name); }
   }
-  const context = vm.createContext({__data: data, __healthUI: healthUI, __bodyUI:bodyUI, __performance: performance, __recordsUI: recordsUI, __progression: progression, document, localStorage: storage, structuredClone, FormData,
+  const context = vm.createContext({__data: data, __healthUI: healthUI, __aiUI: aiUI, __bodyUI:bodyUI, __performance: performance, __recordsUI: recordsUI, __progression: progression, document, localStorage: storage, structuredClone, FormData,
     navigator: {onLine: true}, window: {addEventListener() {}}, matchMedia: () => ({matches: true}),
     setTimeout: () => 1, clearTimeout() {}, setInterval() {}, scrollTo() {}, ...globals});
-  const source = fs.readFileSync(new URL('../../dist/app.js', import.meta.url), 'utf8').replace(/^import \{([^}]+)\} from '[^']+';/, 'const {$1} = __data;').replace(/import \{([^}]+)\} from '[^']*health-ui[^']+';/, 'const {$1} = __healthUI;').replace(/import \{([^}]+)\} from '[^']*body-ui[^']+';/, 'const {$1} = __bodyUI;').replace(/import \{([^}]+)\} from '[^']*performance[^']+';/, 'const {$1} = __performance;').replace(/import \{([^}]+)\} from '[^']*records-ui[^']+';/, 'const {$1} = __recordsUI;').replace(/import \{([^}]+)\} from '[^']*progression[^']+';/, 'const {$1} = __progression;');
+  const source = fs.readFileSync(new URL('../../dist/app.js', import.meta.url), 'utf8').replace(/^import \{([^}]+)\} from '[^']+';/, 'const {$1} = __data;').replace(/import \{([^}]+)\} from '[^']*health-ui[^']+';/, 'const {$1} = __healthUI;').replace(/import \{([^}]+)\} from '[^']*ai-ui[^']+';/, 'const {$1} = __aiUI;').replace(/import \{([^}]+)\} from '[^']*body-ui[^']+';/, 'const {$1} = __bodyUI;').replace(/import \{([^}]+)\} from '[^']*performance[^']+';/, 'const {$1} = __performance;').replace(/import \{([^}]+)\} from '[^']*records-ui[^']+';/, 'const {$1} = __recordsUI;').replace(/import \{([^}]+)\} from '[^']*progression[^']+';/, 'const {$1} = __progression;');
   vm.runInContext(source, context, {filename: 'dist/app.js'});
   return {
     storage,

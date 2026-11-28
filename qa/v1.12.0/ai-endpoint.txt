@@ -1,0 +1,31 @@
+Rain Lift v1.12.0 · 百炼兼容端点跨域与鉴权探测
+日期：2026-11-29（Asia/Shanghai）
+目的：确认浏览器 POST + Authorization 跨域可达；不包含任何用户训练、健康或真实 Key。
+方法：curl 以本地页面 Origin 发送一个最小请求，Authorization 使用故意无效的本地测试串。
+说明：这是 401 鉴权失败路径；有效 Key 的 200/流式回答仍需用户创建 Key 后在应用内验收。
+
+$ curl -i -X POST https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions \
+    -H 'Origin: http://127.0.0.1:8765' \
+    -H 'Authorization: Bearer sk-invalid-local-test' \
+    -H 'Content-Type: application/json' \
+    --data '{"model":"qwen-flash","messages":[{"role":"user","content":"ping"}],"max_tokens":1}'
+
+HTTP/2 401
+vary: Origin,Access-Control-Request-Method,Access-Control-Request-Headers, Accept-Encoding
+access-control-allow-origin: *
+x-request-id: 9a0220c5-043e-9f45-9330-c7123693602a
+content-type: application/json
+content-length: 254
+req-cost-time: 8
+req-arrive-time: 1795886775396
+resp-start-time: 1795886775404
+x-envoy-upstream-service-time: 7
+date: Sat, 28 Nov 2026 17:26:15 GMT
+server: istio-envoy
+
+{"error":{"message":"Incorrect API key provided. For details, see: https://help.aliyun.com/zh/model-studio/error-code#apikey-error","type":"invalid_request_error","param":null,"code":"invalid_api_key"},"request_id":"9a0220c5-043e-9f45-9330-c7123693602a"}
+
+结论：
+- 预检与 401 响应都带 access-control-allow-origin: *，允许 authorization 与 content-type 请求头。
+- 浏览器直连百炼兼容端点、无需自建代理的架构前提成立。
+- 401 分支可正常返回 JSON；应用会把 Key 从错误文本中抹除后再展示。

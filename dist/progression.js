@@ -1,4 +1,4 @@
-import {isWorkingSet,performanceDetails} from './performance.js?v=1.10.1';
+import {isWorkingSet,performanceDetails} from './performance.js?v=1.12.0';
 
 export const LOOKBACK_DAYS = 30;
 export const MAX_PROGRESS_RPE = 8;
