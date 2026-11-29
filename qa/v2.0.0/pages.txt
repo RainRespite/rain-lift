@@ -2,8 +2,8 @@ Rain Lift v2.0.0 · 线上核验（推送前）
 日期：2026-11-29（Asia/Shanghai）
 
 本地状态：
-- main 提交 9b2d9ec「Release v2.0.0 with optional AI coach over local reports」
-- 本地标签 v2.0.0
+- main 发布提交 32b8565「Set the AI release version to 2.0.0」；此前本地 1.12.0 提交未推送，推送前统一改为 2.0.0
+- 本地标签 v2.0.0（指向 32b8565）
 - 359 项测试通过；iPhone 视口浏览器核验与截图见同目录 browser.txt / browser/
 
 远端与线上：
