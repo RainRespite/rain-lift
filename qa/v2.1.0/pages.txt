@@ -1,0 +1,34 @@
+Rain Lift v2.1.0 · 发布状态（本地完成，线上未更新）
+日期：2026-11-29（Asia/Shanghai）
+
+本地状态：
+- main 发布提交 78d3428「Release v2.1.0 with AI day recommendations」
+- 本地标签 v2.1.0（指向 78d3428）
+- 375 项测试通过；iPhone 视口浏览器核验 8 张截图，假 AI 响应走通生成→调整→取消→采用→清除，1 次假请求、0 个运行时异常
+
+远端与线上：
+- git ls-remote origin main → e0ee502（v2.0.0 的发布记录提交）
+- https://rainrespite.github.io/rain-lift/app.js → APP_VERSION='2.0.0'
+- https://rainrespite.github.io/rain-lift/ai-day.js → HTTP 404
+- 结论：线上仍是 v2.0.0，v2.1.0 尚未部署。
+
+推送尝试：
+- git push origin main → fatal: could not read Username for 'https://github.com': terminal prompts disabled
+- gh auth status → You are not logged into any GitHub hosts
+- SSH：没有可用公钥
+- GitHub Desktop 3.6.10：重启后窗口/渲染进程异常，Repository 菜单全灰（Push/Fetch 均不可用）；日志显示 05:34 启动后无可用窗口。不是代码或测试问题。
+
+完成推送的任一方式：
+1) 重新打开 GitHub Desktop（必要时重启应用或 Mac），添加/选择仓库 rain-lift-main，点「Push origin」；标签：
+   git push origin v2.1.0
+   或在 GitHub 网页基于 78d3428 创建标签 v2.1.0。
+2) 在终端运行 `gh auth login`，然后：
+   git -C "<rain-lift-main 路径>" push origin main
+   git -C "<rain-lift-main 路径>" push origin v2.1.0
+
+推送后线上核对：
+- index.html 资源 ?v=2.1.0
+- app.js 的 APP_VERSION 为 2.1.0
+- ai-day.js 返回 200
+- sw.js 缓存名为 rainlift-shell-v2.1.0
+- 在「训练 → 今日训练」能看到「AI 今日推荐」，并按一次真实推荐验收 JSON 格式。
