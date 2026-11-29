@@ -28,7 +28,8 @@ export function readAISettings(storage){
   return {
    apiKey:value.apiKey.trim(),
    model:typeof value.model==='string'&&value.model.trim()?value.model.trim().slice(0,80):AI_MODELS[0].id,
-   consentAt:typeof value.consentAt==='string'&&Number.isFinite(Date.parse(value.consentAt))?value.consentAt:null
+   consentAt:typeof value.consentAt==='string'&&Number.isFinite(Date.parse(value.consentAt))?value.consentAt:null,
+   dayConsentAt:typeof value.dayConsentAt==='string'&&Number.isFinite(Date.parse(value.dayConsentAt))?value.dayConsentAt:null
   };
  }catch{return null;}
 }
@@ -38,7 +39,8 @@ export function writeAISettings(storage,settings){
  if(!apiKey||apiKey.length>AI_KEY_MAX)throw Error('API Key 为空或过长');
  const model=String(settings?.model??AI_MODELS[0].id).trim().slice(0,80)||AI_MODELS[0].id;
  const consentAt=typeof settings?.consentAt==='string'?settings.consentAt:null;
- storage.setItem(AI_SETTINGS_KEY,JSON.stringify({apiKey,model,consentAt}));
+ const dayConsentAt=typeof settings?.dayConsentAt==='string'?settings.dayConsentAt:null;
+ storage.setItem(AI_SETTINGS_KEY,JSON.stringify({apiKey,model,consentAt,dayConsentAt}));
 }
 
 export function clearAISettings(storage){

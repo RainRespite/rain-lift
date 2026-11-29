@@ -1,12 +1,12 @@
-import {KEY,TRAINING_V2_KEY,uid,exercise,initial,validate,parseBackup,identityConflict,identityNames,splitExerciseIdentity,confirmExerciseIdentity,reviseExercise,previous,suggested,start,record,removeSet,finish,deleteHistory,restoreHistory,remaining,findSet,Repository,libraryExercises,putLibraryExercise,usedExerciseGroups,exerciseGroupLabel,normalizeGroupName,syncExerciseGroup,syncExerciseName,dayKey,planFixedExercises,planOptionalExercises,dailyExercises,todayExercises,pickDailyExercises} from './data.js?v=2.0.0';
-import {createHealthUI} from './health-ui.js?v=2.0.0';
-import {createBodyUI,prepareStorage} from './body-ui.js?v=2.0.0';
-import {SET_TYPES,effortLabel,performanceCountText,performanceDetails,setPerformance,setTypeOf,trainingSetCounts} from './performance.js?v=2.0.0';
-import {recordsPanel} from './records-ui.js?v=2.0.0';
-import {DEFAULT_REP_RANGE,LOOKBACK_DAYS,recommendProgression,validateProgression} from './progression.js?v=2.0.0';
-import {createAIUI} from './ai-ui.js?v=2.0.0';
+import {KEY,TRAINING_V2_KEY,uid,exercise,initial,validate,parseBackup,identityConflict,identityNames,splitExerciseIdentity,confirmExerciseIdentity,reviseExercise,previous,suggested,start,record,removeSet,finish,deleteHistory,restoreHistory,remaining,findSet,Repository,libraryExercises,putLibraryExercise,usedExerciseGroups,exerciseGroupLabel,normalizeGroupName,syncExerciseGroup,syncExerciseName,dayKey,planFixedExercises,planOptionalExercises,dailyExercises,todayExercises,pickDailyExercises,applyDayPlan,dayOverrides,clearDayOverrides} from './data.js?v=2.1.0';
+import {createHealthUI} from './health-ui.js?v=2.1.0';
+import {createBodyUI,prepareStorage} from './body-ui.js?v=2.1.0';
+import {SET_TYPES,effortLabel,performanceCountText,performanceDetails,setPerformance,setTypeOf,trainingSetCounts} from './performance.js?v=2.1.0';
+import {recordsPanel} from './records-ui.js?v=2.1.0';
+import {DEFAULT_REP_RANGE,LOOKBACK_DAYS,recommendProgression,validateProgression} from './progression.js?v=2.1.0';
+import {createAIUI} from './ai-ui.js?v=2.1.0';
 
-const APP_VERSION='2.0.0';
+const APP_VERSION='2.1.0';
 const store=prepareStorage(localStorage);
 const isIPhone=/\biPhone\b/.test(navigator.userAgent??'');
 const clockShortcutName='Rain Lift 组间休息';
@@ -20,7 +20,7 @@ const recordFields={'record-range':'range','record-group':'group','record-metric
 let recordsFilter={...initialRecordsFilter};
 let serviceRegistration=null,offlineSetup=null,updateAvailable=false,reloading=false,lastUpdateCheck=0,updateChecking=false,updateState='联网后可检查更新';
 const healthUI=createHealthUI({storage:store,profile:()=>bodyUI.profile(),openModernSession:id=>bodyUI.sessionDialog(id),training:()=>repo.db,trainingError:()=>repo.loadError,esc,fmt,showDialog,confirmAction,toast,render,download,go:next=>{view=next;render();scrollTo(0,0);},query:$,navigator});
-const aiUI=createAIUI({storage:store,training:()=>repo.db,trainingError:()=>repo.loadError,reportInputs:()=>healthUI.getReportInputs(),profile:()=>bodyUI.profile(),esc,showDialog,confirmAction,toast,render,query:$,navigator});
+const aiUI=createAIUI({storage:store,training:()=>repo.db,trainingError:()=>repo.loadError,reportInputs:()=>healthUI.getReportInputs(),profile:()=>bodyUI.profile(),esc,showDialog,confirmAction,toast,render,query:$,navigator,applyDay:(planID,payload)=>mutate(d=>{const plan=d.plans.find(item=>item.id===planID);if(!plan)throw Error('找不到这个计划，请返回训练首页。');return applyDayPlan(d,plan,payload);}),planByID:id=>db().plans.find(plan=>plan.id===id),openDayPlan:()=>openDayPlan()});
 const db=()=>repo.db,movement=()=>db().active?.movements.find(m=>m.id===selected)??db().active?.movements[0];
 const bodyUI=createBodyUI({storage:store,rawStorage:localStorage,training:db,metadata:()=>healthUI.getMetadata(),change:mutate,preserve:preserveTrainingInputs,showDialog,confirmAction,toast,render,download,go:next=>{view=next;render();scrollTo(0,0);},query:$,onRestored:()=>{repo=new Repository(store);healthUI.refresh();selected=null;nextSet=null;historyID=null;announced=null;render();},esc,fmt});
 function exerciseName(id,fallback='动作历史'){return db().active?.movements.find(m=>m.exercise.id===id)?.exercise.name??db().plans.flatMap(p=>p.exercises).find(e=>e.id===id)?.name??[...db().history].sort((a,b)=>b.started-a.started).flatMap(s=>s.movements).find(m=>m.exercise.id===id)?.exercise.name??fallback;}
@@ -64,10 +64,26 @@ function dayPage(){
  if(!p)return `${heading('当日训练')}${identityWarnings()}<p class="muted">找不到这个计划，可能已删除。</p><button class="outline wide" data-action="day-back">返回训练首页</button>`;
  if(db().active)return `${heading('训练进行中')}${identityWarnings()}<p class="muted">先结束或回到本次训练，才能调整今天的动作。</p><button class="primary wide" data-action="nav" data-view="today">回到本次训练</button>`;
  const fixed=planFixedExercises(p),chosen=dailyExercises(db(),p),chosenIDs=new Set(chosen.map(e=>e.id)),
-  candidates=planOptionalExercises(p).filter(e=>!chosenIDs.has(e.id)),total=[...fixed,...chosen];
- const row=(e,i,actions)=>`<div class="editor-item"><div><b>${i+1}. ${esc(e.name)}</b>${groupTag(e)}<small>${e.target} 组 · 休息 ${e.rest} 秒</small></div><div class="mini-actions">${actions}</div></div>`;
+  candidates=planOptionalExercises(p).filter(e=>!chosenIDs.has(e.id)),total=[...fixed,...chosen],overrides=dayOverrides(p);
+ const overrideText=e=>{
+  const override=overrides[e.id];if(!override)return '';
+  const bits=[];
+  if(override.target!==undefined)bits.push(override.target+' 组');
+  if(override.reps)bits.push(override.reps.join('/')+' 次');
+  if(override.weight!==undefined)bits.push(fmt(override.weight)+' '+esc(e.unit));
+  return bits.length?`<small class="day-override">今日：${bits.join(' · ')}</small>`:'';
+ };
+ const row=(e,i,actions)=>`<div class="editor-item"><div><b>${i+1}. ${esc(e.name)}</b>${groupTag(e)}<small>${e.target} 组 · 休息 ${e.rest} 秒</small>${overrideText(e)}</div><div class="mini-actions">${actions}</div></div>`;
  const section=(title,list,actions)=>list.length?`<section class="day-section"><h2 class="section-heading">${title}<span class="count">${list.length}</span></h2><div class="editor-list">${list.map((e,i)=>row(e,i,actions(e))).join('')}</div></section>`:'';
- return `${heading(p.name)}${identityWarnings()}${section('固定动作',fixed,e=>`<button data-action="day-slot" data-id="${e.id}">改为当日选</button>`)}${section('今日已选',chosen,e=>`<button data-action="day-pin" data-id="${e.id}">设为固定</button><button data-action="day-pick" data-id="${e.id}">取消</button>`)}${section('计划里的当日选',candidates,e=>`<button data-action="day-pick" data-id="${e.id}">选入今天</button><button data-action="day-pin" data-id="${e.id}">设为固定</button>`)}<button class="outline wide" data-action="day-add">＋ 从动作库添加当日动作</button><p class="footnote">勾选只影响今天；「设为固定」后每天都会自动出现。</p><button class="text-button" data-action="plan-edit" data-id="${p.id}">编辑固定计划</button><button class="primary wide" data-action="start" data-id="${p.id}" ${total.length?'':'disabled'}>开始训练 <span>↗</span></button>`;
+ const clear=Object.keys(overrides).length?`<button class="text-button" data-action="day-clear-overrides" data-plan="${p.id}">清除今日组次/重量调整</button>`:'';
+ return `${heading(p.name)}${identityWarnings()}${aiUI.dayPanel(p)}${section('固定动作',fixed,e=>`<button data-action="day-slot" data-id="${e.id}">改为当日选</button>`)}${section('今日已选',chosen,e=>`<button data-action="day-pin" data-id="${e.id}">设为固定</button><button data-action="day-pick" data-id="${e.id}">取消</button>`)}${section('计划里的当日选',candidates,e=>`<button data-action="day-pick" data-id="${e.id}">选入今天</button><button data-action="day-pin" data-id="${e.id}">设为固定</button>`)}${clear}<button class="outline wide" data-action="day-add">＋ 从动作库添加当日动作</button><p class="footnote">勾选只影响今天；「设为固定」后每天都会自动出现。</p><button class="text-button" data-action="plan-edit" data-id="${p.id}">编辑固定计划</button><button class="primary wide" data-action="start" data-id="${p.id}" ${total.length?'':'disabled'}>开始训练 <span>↗</span></button>`;
+}
+function openDayPlan(){
+ if(db().active&&!preserveTrainingInputs())return;
+ const plans=db().plans;
+ if(!plans.length){toast('先创建一个训练计划');return;}
+ if(plans.length===1){dayPlan=plans[0].id;view='day';render();scrollTo(0,0);return;}
+ showDialog('选择计划',`<div class="editor-list">${plans.map((p,i)=>`<button type="button" class="library-item" data-modal="plan-${i}">${esc(p.name)}</button>`).join('')}</div>`,null,Object.fromEntries(plans.map((p,i)=>['plan-'+i,()=>{$('#modal').close();dayPlan=p.id;view='day';render();scrollTo(0,0);}])));
 }
 function dayAdd(){
  const p=dayPlanOf();if(!p)return;
@@ -499,6 +515,7 @@ $('#app').addEventListener('click',e=>{const b=e.target.closest('[data-action]')
  else if(a==='day-pick'){const id=b.dataset.id,cur=daySelection(),has=cur.includes(id);daySetSelection(has?cur.filter(x=>x!==id):[...cur,id],has?'已从今天取消':'已加入今天');}
  else if(a==='day-pin')dayPin(b.dataset.id);
  else if(a==='day-slot')daySlot(b.dataset.id);
+ else if(a==='day-clear-overrides'){dayMutate((d,p)=>{if(!clearDayOverrides(p))throw Error('今天还没有组次/重量调整。');},'已恢复计划的组次/重量');}
  else if(a==='select'){if(!preserveTrainingInputs())return;selected=b.dataset.id;render();}
  else if(a==='next-set-type'||a==='next-set-failure'){
   if(!m||!preserveTrainingInputs())return;

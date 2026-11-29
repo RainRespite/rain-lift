@@ -1,0 +1,81 @@
+== Rain Lift v2.1.0 AI 浏览器核验（iPhone 390×844 视口，Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36 headless）==
+入口：http://127.0.0.1:8765/index.html（直接服务 dist/，全新临时 profile，无已有 Key）
+
+[1] 底栏 5 个标签，AI 是新增入口
+标签：训练 / 历史 / AI / 设置 / 动作库
+标签数：5
+无横向溢出：true
+screenshot → qa/v2.1.0/browser/01-home-nav.png
+
+[2] 未配置状态：只显示连接卡片，没有分析按钮，也没有请求百炼
+点击「AI」
+页面文本：本机报告 · 只读分析 | AI 助手 | 用你自己的阿里云百炼 API Key，让千问解读训练报告并回答追问。今日推荐请到「训练 → 今日训练」生成；AI 不会自动改固定计划。 | 连接百炼 | Key 只保存在这台设备的浏览器里，不进入备份，也不会上传到任何自建服务器。 | 还没有 API Key？打开百炼 API Key 页面 ↗ 登录后创建并复制，明文只显示一次。 | 填写 API Key | API Key | 模型 | Qwen Flash · 快而省（默认） | Qwen Plus · 更强 | 自定义模型名（选填） | 北京地域 · dashscope.aliyuncs.com/compatible-mode/v1。Key 与地域必须配套，混用会报 401。 | 保存到本机 测试连接 | AI 由你的百炼额度计费；未点击发送时不会产生请求。
+连接卡片存在：true
+分析按钮数量：0
+百炼请求计数：0
+screenshot → qa/v2.1.0/browser/02-ai-setup.png
+
+[3] 保存假 Key 后显示掩码、显示分析按钮，Key 不进入可见文本
+点击「保存到本机」
+toast：AI 设置已保存在这台设备
+显示掩码：true
+页面出现完整 Key：false
+分析按钮：1
+存储键：rainlift.ai.settings.v1
+报告字数提示：当前精简报告约 739 字。每次生成或追问都会重新发送这份报告。
+screenshot → qa/v2.1.0/browser/03-ai-configured.png
+
+[4] 首次分析必须先同意：弹窗预览报告，取消后不发送
+点击「生成解读」
+弹窗标题：启用 AI 分析
+预览含报告：true
+预览含同意勾选：true
+同意按钮：同意并开始
+百炼请求计数（同意前）：0
+screenshot → qa/v2.1.0/browser/04-consent.png
+点击「取消」
+取消后请求计数：0
+取消后仍无对话存储：true
+
+[5] 生成今日推荐（假响应），调整组次/重量后采用
+点击「训练」
+点击「今日训练」
+生成按钮：true
+点击「AI 生成今日推荐」
+推荐摘要：假响应·今天这样练
+假请求次数：1
+请求含计划：true
+推荐行：宽距高位下拉 / 固定 / 4 组 × 6/7/8 次 · 45 kg / 假响应·加一点 / 调整组次/重量 || 坐姿划船 / 固定 / 3 组 × 8/9/10 次 · 35 kg / 按计划保留 / 调整组次/重量 || 哑铃弯举 / 当日选 / 2 组 × 10/11/12 次 · 12 kg / 假响应·收尾 / 今天不练 / 调整组次/重量
+screenshot → qa/v2.1.0/browser/05-day-recommendation.png
+调整后显示 5 组：true
+取消一个当日选：true
+点击「采用为今日计划」
+今日调整：{"ids":[],"fixed":{"target":5,"reps":[5,6,8],"weight":50},"second":{"target":3,"reps":[8,9,10],"weight":35}}
+页面显示今日调整：true
+screenshot → qa/v2.1.0/browser/06-day-applied.png
+推荐草稿已清除：true
+清除今日调整后 daily：undefined
+
+[6] 离线时 AI 页禁用生成和发送
+点击「设置」
+点击「AI」
+离线提示：true
+生成按钮状态：ai-analyze disabled=true
+screenshot → qa/v2.1.0/browser/07-offline.png
+
+[7] 清除 Key 与对话，回到未配置状态
+确认弹窗：清除本机 AI 设置？ | × | 会删除这台设备上的 API Key、全部 AI 对话和今日推荐草稿，不影响训练、健康和计划。 | 清除 Key 和对话取消
+点击「清除」
+AI 存储键：(none)
+回到填写 Key：true
+
+[8] 设置页版本与健康入口
+点击「设置」
+当前版本：当前版本：2.1.0
+健康卡片含 AI 入口：true
+screenshot → qa/v2.1.0/browser/08-settings.png
+
+[9] 控制台与请求
+dashscope 请求总数：1
+Runtime 异常事件：0
+在线状态：true

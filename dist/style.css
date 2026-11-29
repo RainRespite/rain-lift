@@ -120,3 +120,15 @@
 .ai-message .text-button{margin-top:6px}
 #ai-question{min-height:96px}
 #ai-preview-text,#ai-consent-preview{line-height:1.65;white-space:pre-wrap;margin-top:8px}
+.ai-day-card{padding:18px;border:1px solid var(--line);border-radius:20px;background:var(--surface);margin:0 0 24px}
+.ai-day-card .section-heading{margin-bottom:8px}
+.ai-day-list{display:grid;gap:10px;margin:14px 0}
+.ai-day-row{border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--bg)}
+.ai-day-row.off{opacity:.55}
+.ai-day-row .footnote{margin:6px 0}
+.ai-day-values{margin:6px 0;font-size:14px;color:var(--accent)}
+.ai-day-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.ai-day-actions .primary{flex:1 1 100%}
+.ai-day-actions .outline{flex:1 1 auto;min-height:44px;padding:10px 14px}
+.ai-day-actions .text-button{flex:0 0 auto}
+.day-override{display:block;color:var(--accent);font-size:12px;margin-top:4px}

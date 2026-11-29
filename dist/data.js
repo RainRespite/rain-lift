@@ -1,6 +1,6 @@
-import {validateLoad,validateSnapshot} from './load.js?v=2.0.0';
-import {EFFORT_DISPLAYS,setPerformance,validatePerformance} from './performance.js?v=2.0.0';
-import {progressionTarget,validateProgression,validateProgressionTarget} from './progression.js?v=2.0.0';
+import {validateLoad,validateSnapshot} from './load.js?v=2.1.0';
+import {EFFORT_DISPLAYS,setPerformance,validatePerformance} from './performance.js?v=2.1.0';
+import {progressionTarget,validateProgression,validateProgressionTarget} from './progression.js?v=2.1.0';
 export const KEY='rainlift.web.v1';
 export const TRAINING_V2_KEY='rainlift.web.v2';
 export const EXERCISE_GROUPS=['背','肩','胸','腿','核心','手臂'];
@@ -17,7 +17,10 @@ const text=x=>typeof x==='string'&&x.trim().length>0&&x.length<=200;
 const groupText=x=>x==null||(typeof x==='string'&&x.trim().length>0&&x.length<=24);
 const ids=xs=>Array.isArray(xs)&&xs.every(x=>text(x.id))&&new Set(xs.map(x=>x.id)).size===xs.length;
 // A plan's daily picks live on the plan and are stamped with the local date.
-const dailyPicks=p=>p.daily===undefined||!!(p.daily&&typeof p.daily==='object'&&DATE_KEY.test(p.daily.date)&&Array.isArray(p.daily.ids)&&p.daily.ids.every(text)&&new Set(p.daily.ids).size===p.daily.ids.length);
+// Optional overrides only change today's target/reps/weight; the plan itself stays.
+const overrideValue=v=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).every(k=>['target','reps','weight'].includes(k))&&(v.target===undefined||integer(v.target,1,99))&&(v.reps===undefined||(Array.isArray(v.reps)&&v.reps.length===3&&new Set(v.reps).size===3&&v.reps.every(r=>integer(r,1,999))))&&(v.weight===undefined||finite(v.weight,0,10000));
+const dayOverridesValid=o=>o===undefined||(o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).every(id=>text(id)&&!['__proto__','constructor','prototype'].includes(id)&&overrideValue(o[id])));
+const dailyPicks=p=>p.daily===undefined||!!(p.daily&&typeof p.daily==='object'&&DATE_KEY.test(p.daily.date)&&Array.isArray(p.daily.ids)&&p.daily.ids.every(text)&&new Set(p.daily.ids).size===p.daily.ids.length&&dayOverridesValid(p.daily.overrides));
 export function validate(d){
  const ex=e=>e&&text(e.id)&&text(e.name)&&(e.knownNames==null||(Array.isArray(e.knownNames)&&e.knownNames.every(text)&&e.knownNames.includes(e.name)))&&typeof e.unit==='string'&&e.unit.length<=30&&finite(e.weight,0,10000)&&finite(e.step,.01,1000)&&integer(e.target,1,99)&&integer(e.rest,15,3600)&&Array.isArray(e.reps)&&e.reps.length===3&&new Set(e.reps).size===3&&e.reps.every(r=>integer(r,1,999))&&groupText(e.group)&&(e.optional===undefined||typeof e.optional==='boolean')&&(e.progression===undefined||validateProgression(e.progression));
  const set=(s,unit)=>s&&text(s.id)&&finite(s.weight,0,10000)&&integer(s.reps,1,999)&&finite(s.date,0,1e15)&&(s.load===undefined||d.version===2&&validateLoad(s.load,s.weight,unit))&&(s.performance===undefined||validatePerformance(s.performance))&&(s.progressionTarget===undefined||validateProgressionTarget(s.progressionTarget));
@@ -97,6 +100,19 @@ export function syncExerciseName(d,e){
 }
 export const planFixedExercises=p=>(p?.exercises??[]).filter(e=>!e.optional);
 export const planOptionalExercises=p=>(p?.exercises??[]).filter(e=>e.optional);
+export function dayOverrides(plan,now=Date.now()){
+ const daily=plan?.daily;
+ return daily?.date===dayKey(now)&&daily.overrides?daily.overrides:{};
+}
+// Today's target/reps/weight can differ from the plan without editing it.
+const withOverride=(e,override)=>{
+ const copy=structuredClone(e);
+ if(!override)return copy;
+ if(override.target!==undefined)copy.target=override.target;
+ if(override.reps!==undefined)copy.reps=[...override.reps];
+ if(override.weight!==undefined)copy.weight=override.weight;
+ return copy;
+};
 // Today's picks resolve by identity: the plan's own copy wins so its weight and
 // rest settings carry, otherwise the library definition is used. A pick whose
 // movement was deleted simply drops out.
@@ -108,16 +124,43 @@ export function dailyExercises(d,plan,now=Date.now()){
  return [...new Set(ids)].map(id=>byID.get(id)).filter(Boolean);
 }
 export function todayExercises(d,plan,now=Date.now()){
- const seen=new Set();
- return [...planFixedExercises(plan),...dailyExercises(d,plan,now)].filter(e=>!seen.has(e.id)&&seen.add(e.id)).map(e=>structuredClone(e));
+ const seen=new Set(),overrides=dayOverrides(plan,now);
+ return [...planFixedExercises(plan),...dailyExercises(d,plan,now)].filter(e=>!seen.has(e.id)&&seen.add(e.id)).map(e=>withOverride(e,overrides[e.id]));
 }
 // The single writer for a day's picks; an empty selection stores nothing.
 export function pickDailyExercises(d,plan,ids,now=Date.now()){
  const fixed=new Set(planFixedExercises(plan).map(e=>e.id)),
   valid=new Set([...planOptionalExercises(plan).map(e=>e.id),...libraryExercises(d).map(e=>e.id)]);
  const list=[...new Set(ids)].filter(id=>!fixed.has(id)&&valid.has(id));
- if(list.length)plan.daily={date:dayKey(now),ids:list};else delete plan.daily;
+ const kept={};
+ for(const [id,value] of Object.entries(dayOverrides(plan,now)))if(fixed.has(id)||list.includes(id))kept[id]=structuredClone(value);
+ if(list.length||Object.keys(kept).length)plan.daily={date:dayKey(now),ids:list,...(Object.keys(kept).length?{overrides:kept}:{})};else delete plan.daily;
  return list;
+}
+// Apply an AI recommendation: only the plan's optional ids become today's picks;
+// overrides may also target fixed movements. Nothing outside the plan is accepted.
+export function applyDayPlan(d,plan,{ids=[],overrides={}}={},now=Date.now()){
+ const fixed=planFixedExercises(plan),optional=planOptionalExercises(plan),
+  fixedIDs=new Set(fixed.map(e=>e.id)),optionalIDs=new Set(optional.map(e=>e.id));
+ const list=[...new Set(ids)].filter(id=>optionalIDs.has(id)),allowed=new Set([...fixedIDs,...list]),clean={};
+ for(const [id,value] of Object.entries(overrides??{})){
+  if(!allowed.has(id))continue;
+  if(!overrideValue(value))throw Error('今日组次或重量格式不正确，未应用。');
+  const next={};
+  if(value.target!==undefined)next.target=value.target;
+  if(value.reps!==undefined)next.reps=[...value.reps];
+  if(value.weight!==undefined)next.weight=value.weight;
+  if(Object.keys(next).length)clean[id]=next;
+ }
+ if(list.length||Object.keys(clean).length)plan.daily={date:dayKey(now),ids:list,...(Object.keys(clean).length?{overrides:clean}:{})};else delete plan.daily;
+ return {ids:list,overrides:clean};
+}
+export function clearDayOverrides(plan,now=Date.now()){
+ if(plan?.daily?.date!==dayKey(now))return false;
+ if(!plan.daily.overrides)return false;
+ delete plan.daily.overrides;
+ if(!plan.daily.ids?.length)delete plan.daily;
+ return true;
 }
 // Different historical names can be rename snapshots. Concurrent definitions
 // need an explicit alias lineage before they can safely share recommendations.

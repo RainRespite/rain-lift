@@ -1,10 +1,11 @@
-import {AI_KEY_MAX,AI_MODELS,clearAISettings,maskKey,readAIChat,readAISettings,streamChat,testConnection,writeAIChat,writeAISettings} from './ai-client.js?v=2.0.0';
-import {ANALYZE_REQUEST,PLAN_REQUEST,buildReportForAI,compactContext,messagesForAI} from './ai-context.js?v=2.0.0';
+import {AI_KEY_MAX,AI_MODELS,clearAISettings,maskKey,readAIChat,readAISettings,streamChat,testConnection,writeAIChat,writeAISettings} from './ai-client.js?v=2.1.0';
+import {ANALYZE_REQUEST,buildReportForAI,compactContext,dayPlanPayload,messagesForAI,messagesForDayPlan} from './ai-context.js?v=2.1.0';
+import {clearDayDraft,dayApplyPayload,parseDayRecommendation,readDayDraft,toggleDayExercise,updateDayExercise,writeDayDraft} from './ai-day.js?v=2.1.0';
 
 // The AI tab is read-only: it never writes training, health, metadata or plans.
 // The report is generated locally and only leaves the device after an explicit send.
-export function createAIUI({storage,training,trainingError=()=>null,reportInputs,profile=()=>null,esc,showDialog,confirmAction,toast,render,query,navigator}){
- let chat=readAIChat(storage),streaming=null,errorText='',lastRun=null,testing=false;
+export function createAIUI({storage,training,trainingError=()=>null,reportInputs,profile=()=>null,esc,showDialog,confirmAction,toast,render,query,navigator,applyDay=()=>false,planByID=()=>null,openDayPlan=()=>{}}){
+ let chat=readAIChat(storage),streaming=null,errorText='',lastRun=null,testing=false,dayRun=null,dayError='';
 
  const online=()=>navigator.onLine!==false;
  const settings=()=>readAISettings(storage);
@@ -25,7 +26,7 @@ export function createAIUI({storage,training,trainingError=()=>null,reportInputs
   const disabled=offline||!!streaming||testing||!!info?.error;
   const count=chat.filter(item=>item.role==='user').length;
   return `<p class="eyebrow">本机报告 · 只读分析</p><h1>AI 助手</h1>
-   <p class="muted">用你自己的阿里云百炼 API Key，让千问解读训练报告并回答追问。AI 不会修改任何记录或计划。</p>
+   <p class="muted">用你自己的阿里云百炼 API Key，让千问解读训练报告并回答追问。今日推荐请到「训练 → 今日训练」生成；AI 不会自动改固定计划。</p>
    ${offline?'<aside class="warning"><b>AI 需要联网</b><p>离线时训练记录、历史和报告仍然可用；联网后再生成或提问。</p></aside>':''}
    ${connectCard(current,model)}
    ${current?toolbarCard(info,disabled):''}
@@ -55,9 +56,9 @@ export function createAIUI({storage,training,trainingError=()=>null,reportInputs
   return `<section class="settings-card"><h2>分析</h2>
    <p>当前精简报告约 ${info.charCount} 字${info.truncated?'（超出长度，已截断）':''}。每次生成或追问都会重新发送这份报告。</p>
    <button class="primary wide" data-action="ai-analyze" ${disabled?'disabled':''}>生成解读</button>
-   <button class="outline wide" data-action="ai-plan" ${disabled?'disabled':''}>给出下次训练建议</button>
+   <button class="outline wide" data-action="ai-day-open">去今日训练生成推荐</button>
    <button class="outline wide" data-action="ai-preview">查看将发送的内容</button>
-   <p class="footnote">只发送报告；训练备注、健康原始记录和你的 Key 不会出现在发送内容里。AI 只读，不会改计划。</p>
+   <p class="footnote">只发送报告；训练备注、健康原始记录和你的 Key 不会出现在发送内容里。今日推荐需在今日页确认后才应用。</p>
   </section>`;
  }
 
@@ -93,7 +94,7 @@ export function createAIUI({storage,training,trainingError=()=>null,reportInputs
    const custom=String(query('#ai-model-custom')?.value??'').trim();
    const model=custom||String(query('#ai-model')?.value??'').trim()||AI_MODELS[0].id;
    if(model.length>80){toast('模型名过长');return;}
-   writeAISettings(storage,{apiKey,model,consentAt:prior?.consentAt??null});
+   writeAISettings(storage,{apiKey,model,consentAt:prior?.consentAt??null,dayConsentAt:prior?.dayConsentAt??null});
    toast('AI 设置已保存在这台设备');
    render();
   }catch(error){toast('保存失败：'+error.message);}
@@ -115,9 +116,9 @@ export function createAIUI({storage,training,trainingError=()=>null,reportInputs
  }
 
  function forget(){
-  confirmAction('清除本机 AI 设置？','会删除这台设备上的 API Key 和全部 AI 对话，不影响训练、健康和计划。','清除 Key 和对话',()=>{
-   try{clearAISettings(storage);}catch(error){toast('清除失败：'+error.message);return false;}
-   chat=[];errorText='';lastRun=null;render();
+  confirmAction('清除本机 AI 设置？','会删除这台设备上的 API Key、全部 AI 对话和今日推荐草稿，不影响训练、健康和计划。','清除 Key 和对话',()=>{
+   try{clearAISettings(storage);clearDayDraft(storage);}catch(error){toast('清除失败：'+error.message);return false;}
+   chat=[];errorText='';lastRun=null;dayError='';render();
   });
  }
 
@@ -129,13 +130,15 @@ export function createAIUI({storage,training,trainingError=()=>null,reportInputs
   });
  }
 
- function ensureConsent(current,next){
-  if(current.consentAt)return next();
+ function ensureConsent(current,next,{label='',preview='',scope='chat'}={}){
+  const granted=scope==='day'?current.dayConsentAt:current.consentAt;
+  if(granted)return next();
   const info=context();
   if(info.error){errorText=info.error;render();return;}
-  showDialog('启用 AI 分析',`<p>发送时，这台设备会把下面这份精简训练报告发送到阿里云百炼（模型 ${esc(current.model)}）。训练和健康原始记录仍在本机，不会自动上传其他内容。</p><p class="footnote">每次生成或追问都会重新发送这份报告。可以先看内容再决定。</p><textarea id="ai-consent-preview" readonly rows="8" aria-label="将发送的报告">${esc(info.text)}</textarea><label class="check-label"><input type="checkbox" name="consent">我已了解并同意发送这份精简报告</label><button type="button" class="outline wide" data-modal="cancel">取消</button>`,fd=>{
+  const shown=info.text+(preview?`\n\n---\n${preview}`:'');
+  showDialog(scope==='day'?'启用 AI 今日推荐':'启用 AI 分析',`<p>发送时，这台设备会把下面这份精简训练报告${label?`和${esc(label)}`:''}发送到阿里云百炼（模型 ${esc(current.model)}）。训练和健康原始记录仍在本机，不会自动上传其他内容。</p><p class="footnote">每次生成或追问都会重新发送这些上下文。可以先看内容再决定。</p><textarea id="ai-consent-preview" readonly rows="8" aria-label="将发送的内容">${esc(shown)}</textarea><label class="check-label"><input type="checkbox" name="consent">我已了解并同意发送上述内容</label><button type="button" class="outline wide" data-modal="cancel">取消</button>`,fd=>{
    if(!fd.has('consent')){toast('请先勾选同意');return;}
-   try{writeAISettings(storage,{...current,consentAt:new Date().toISOString()});}
+   try{writeAISettings(storage,{...current,[scope==='day'?'dayConsentAt':'consentAt']:new Date().toISOString()});}
    catch(error){toast('无法保存：'+error.message);return;}
    query('#modal').close();
    next();
@@ -189,21 +192,130 @@ export function createAIUI({storage,training,trainingError=()=>null,reportInputs
   begin(pending);
  }
 
- function action(name){
-  if(!name.startsWith('ai-'))return false;
+ const numberText=value=>Number(value).toLocaleString('zh-CN',{maximumFractionDigits:2});
+
+ function dayCard(plan){
+  const current=settings(),draft=readDayDraft(storage,plan),running=dayRun?.planID===plan.id;
+  const optionalCount=(plan?.exercises??[]).filter(exercise=>exercise.optional).length;
+  let body='';
+  if(!current){
+   body=`<p class="footnote">在「AI」保存百炼 Key 后，可让 AI 从本计划选今天动作并给出组次重量。</p><button class="outline wide" data-action="nav" data-view="ai">去设置 AI</button>`;
+  }else if(running){
+   body=`<p class="muted">AI 正在生成今日推荐…</p><button class="outline wide" data-action="ai-day-stop" data-plan="${esc(plan.id)}">停止生成</button>`;
+  }else{
+   if(dayError)body+=`<aside class="warning">${esc(dayError)}</aside>`;
+   if(draft){
+    body+=`<p class="muted">${esc(draft.summary)}</p><div class="ai-day-list">${draft.exercises.map(row=>dayRow(plan,row)).join('')}</div>`;
+    body+=`<div class="ai-day-actions"><button class="primary wide" data-action="ai-day-apply" data-plan="${esc(plan.id)}">采用为今日计划</button><button class="outline" data-action="ai-day-regenerate" data-plan="${esc(plan.id)}">重新生成</button><button class="text-button" data-action="ai-day-clear" data-plan="${esc(plan.id)}">清除推荐</button></div>`;
+    body+=`<p class="footnote">${draft.appliedAt?'已应用到今天；修改后需再次采用。':'采用只改今天的选择和组次/重量，不改固定计划。'}${draft.ignored?` 已忽略 ${draft.ignored} 个不在计划中的动作。`:''}</p>`;
+   }else{
+    body+=`<p class="footnote">AI 会从本计划的固定和当日选动作中挑选，给出组数、次数和重量；生成后可逐项调整，再采用到今天。</p><button class="primary wide" data-action="ai-day-generate" data-plan="${esc(plan.id)}" ${!online()?'disabled':''}>AI 生成今日推荐</button>`;
+   }
+   if(!optionalCount)body+=`<p class="footnote">这个计划没有「当日选」动作：AI 只能调整固定动作的组次/重量。想让它有更多选择，先把动作设为当日选。</p>`;
+  }
+  return `<section class="ai-day-card"><div class="row section-heading"><h2>AI 今日推荐</h2><span class="count">${optionalCount?`${optionalCount} 个当日选`:'仅固定'}</span></div>${body}</section>`;
+ }
+
+ function dayRow(plan,row){
+  const values=`${row.sets} 组 × ${row.reps.join('/')} 次 · ${numberText(row.weight)} ${esc(row.unit)}`;
+  return `<div class="ai-day-row${row.include===false?' off':''}"><div class="row"><b>${esc(row.name)}</b><span class="badge">${row.fixed?'固定':'当日选'}</span></div><p class="ai-day-values">${values}</p>${row.why?`<p class="footnote">${esc(row.why)}</p>`:''}<div class="mini-actions">${row.fixed?'':`<button data-action="ai-day-toggle" data-plan="${esc(plan.id)}" data-id="${esc(row.id)}">${row.include===false?'加入今天':'今天不练'}</button>`}<button data-action="ai-day-edit" data-plan="${esc(plan.id)}" data-id="${esc(row.id)}">调整组次/重量</button></div></div>`;
+ }
+
+ function dayGenerate(plan){
+  if(dayRun)return;
+  if(!plan){toast('找不到这个计划，请返回训练首页重试');return;}
   const current=settings();
+  if(!current){toast('请先在 AI 页保存 API Key');return;}
+  if(!online()){toast('AI 需要联网');return;}
+  const info=context();
+  if(info.error){dayError=info.error;render();return;}
+  ensureConsent(current,()=>startDay(plan,current,info),{label:'当前计划的动作清单（动作、组数、次数、重量）',preview:`<plan>\n${JSON.stringify(dayPlanPayload(plan))}\n</plan>`,scope:'day'});
+ }
+
+ async function startDay(plan,current,info){
+  if(dayRun)return;
+  dayError='';
+  const controller=new AbortController();
+  dayRun={planID:plan.id,controller};
+  render();
+  try{
+   const result=await streamChat({apiKey:current.apiKey,model:current.model,messages:messagesForDayPlan({context:info.text,plan}),signal:controller.signal,maxTokens:1200,timeoutMs:120000});
+   const draft=parseDayRecommendation(result.text,plan);
+   writeDayDraft(storage,draft);
+   toast('今日推荐已生成，可调整后采用');
+  }catch(error){
+   if(controller.signal.aborted)toast('已停止生成');
+   else dayError=error.message||'AI 生成失败';
+  }finally{dayRun=null;render();}
+ }
+
+ function dayApply(plan){
+  if(!plan)return;
+  const draft=readDayDraft(storage,plan);
+  if(!draft){toast('没有可采用的推荐');return;}
+  const payload=dayApplyPayload(draft);
+  let applied=false;
+  try{applied=applyDay(plan.id,payload)!==false;}
+  catch(error){toast(error.message);return;}
+  if(!applied)return;
+  draft.appliedAt=Date.now();
+  try{writeDayDraft(storage,draft);}catch{}
+  toast('已应用到今天');
+  render();
+ }
+
+ function dayToggle(plan,id){
+  const draft=readDayDraft(storage,plan);
+  if(!draft)return;
+  try{
+   toggleDayExercise(draft,id);delete draft.appliedAt;writeDayDraft(storage,draft);render();
+  }catch(error){toast(error.message);}
+ }
+
+ function dayEdit(plan,id){
+  const draft=readDayDraft(storage,plan);
+  if(!draft)return;
+  const row=draft.exercises.find(exercise=>exercise.id===id);
+  if(!row){toast('找不到这个推荐动作');return;}
+  showDialog('调整今日推荐',`<p class="muted">${esc(row.name)} · ${esc(row.unit)}</p><div class="form-grid"><label>组数<input name="sets" type="number" inputmode="numeric" min="1" max="99" value="${row.sets}" required></label><label>重量<input name="weight" type="number" inputmode="decimal" min="0" max="10000" step="any" value="${row.weight}" required></label></div><div class="form-grid three">${row.reps.map((reps,index)=>`<label>次数 ${index+1}<input name="r${index}" type="number" inputmode="numeric" min="1" max="999" value="${reps}" required></label>`).join('')}</div><p class="footnote">只影响今天，不改固定计划。修改后需再次点「采用为今日计划」。</p>`,fd=>{
+   const rawSets=String(fd.get('sets')??'').trim(),rawWeight=String(fd.get('weight')??'').trim(),reps=[0,1,2].map(index=>Number(fd.get('r'+index)));
+   if(!rawSets||!rawWeight){toast('组数和重量不能为空');return;}
+   try{
+    updateDayExercise(draft,id,{sets:Number(rawSets),reps,weight:Number(rawWeight)});
+    delete draft.appliedAt;
+    writeDayDraft(storage,draft);
+    query('#modal').close();render();
+   }catch(error){toast(error.message);}
+  });
+ }
+
+ function dayClear(){
+  try{clearDayDraft(storage);}catch(error){toast('清除失败：'+error.message);return;}
+  dayError='';render();
+ }
+
+ function action(name,button={}){
+  if(!name.startsWith('ai-'))return false;
+  const current=settings(),plan=button?.dataset?.plan?planByID(button.dataset.plan):null;
   if(name==='ai-save')saveSettings(current);
   else if(name==='ai-test')test(current);
   else if(name==='ai-forget')forget();
   else if(name==='ai-preview')preview();
   else if(name==='ai-analyze')begin({question:ANALYZE_REQUEST,kind:'analyze'});
-  else if(name==='ai-plan')begin({question:PLAN_REQUEST,kind:'plan'});
   else if(name==='ai-send')begin({question:query('#ai-question')?.value,kind:'chat'});
   else if(name==='ai-stop')streaming?.controller.abort('user');
   else if(name==='ai-retry')retry();
   else if(name==='ai-clear')confirmAction('清空 AI 对话？','只删除本机的对话记录，不影响训练、健康和计划。','清空对话',()=>{chat=[];writeAIChat(storage,chat);errorText='';lastRun=null;render();});
+  else if(name==='ai-day-open')openDayPlan();
+  else if(name==='ai-day-generate')dayGenerate(plan);
+  else if(name==='ai-day-stop')dayRun?.controller.abort('user');
+  else if(name==='ai-day-apply')dayApply(plan);
+  else if(name==='ai-day-regenerate')dayGenerate(plan);
+  else if(name==='ai-day-clear')dayClear();
+  else if(name==='ai-day-toggle')dayToggle(plan,button.dataset.id);
+  else if(name==='ai-day-edit')dayEdit(plan,button.dataset.id);
   return true;
  }
 
- return {page,action};
+ return {page,action,dayPanel:dayCard};
 }

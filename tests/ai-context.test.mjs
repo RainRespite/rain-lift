@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {initial,exercise,start,record,finish} from '../dist/data.js';
-import {ANALYZE_REQUEST,CONTEXT_LIMIT,PLAN_REQUEST,SYSTEM_PROMPT,buildReportForAI,compactContext,messagesForAI} from '../dist/ai-context.js';
+import {ANALYZE_REQUEST,CONTEXT_LIMIT,DAY_SYSTEM_PROMPT,dayPlanPayload,messagesForAI,messagesForDayPlan,SYSTEM_PROMPT,buildReportForAI,compactContext} from '../dist/ai-context.js';
 
 const health=()=>({format:'rainlift-health',version:1,timeZone:'Asia/Shanghai',records:[],lastImportAt:null});
 function fixture(){
@@ -55,6 +55,24 @@ test('questions are capped before they reach the API payload',()=>{
  const messages=messagesForAI({context:'R',question:'问'.repeat(5000)});
  assert.ok(messages.at(-1).content.length<2100);
  assert.match(ANALYZE_REQUEST,/不要编造数据/);
- assert.match(PLAN_REQUEST,/不要声称修改了我的计划/);
  assert.equal(CONTEXT_LIMIT,20000);
+});
+
+test('day plan messages include only the plan ids and demand strict JSON',()=>{
+ const training=fixture(),plan=training.plans[0];
+ plan.exercises=[exercise('卧推',40),{...exercise('飞鸟',15),optional:true}];
+ const messages=messagesForDayPlan({context:'REPORT-DATA',plan});
+ assert.equal(messages.length,2);
+ assert.equal(messages[0].role,'system');
+ assert.equal(messages[0].content,DAY_SYSTEM_PROMPT);
+ assert.match(DAY_SYSTEM_PROMPT,/只输出一个 JSON/);
+ assert.match(DAY_SYSTEM_PROMPT,/fixed 必须全部包含/);
+ assert.match(DAY_SYSTEM_PROMPT,/不得创造 id/);
+ const payload=dayPlanPayload(plan);
+ assert.deepEqual(payload.fixed.map(item=>item.id),[plan.exercises[0].id]);
+ assert.deepEqual(payload.optional.map(item=>item.id),[plan.exercises[1].id]);
+ const user=messages[1].content;
+ assert.match(user,/<report>\nREPORT-DATA\n<\/report>/);
+ for(const item of [...payload.fixed,...payload.optional])assert.ok(user.includes(item.id));
+ assert.ok(!user.includes('PLAN_REQUEST'));
 });

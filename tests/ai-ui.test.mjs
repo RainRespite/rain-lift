@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {initial,exercise,start,record,finish} from '../dist/data.js';
+import {initial,exercise,start,record,finish,KEY as TRAINING_KEY} from '../dist/data.js';
 import {AI_CHAT_KEY,AI_SETTINGS_KEY,readAIChat,readAISettings,writeAISettings} from '../dist/ai-client.js';
+import {AI_DAY_KEY} from '../dist/ai-day.js';
 import {Storage,createAppHarness} from './helpers/app-harness.mjs';
 
 const KEY='sk-local-test-123456';
@@ -15,7 +16,7 @@ function fixture(){
  training.history[0].note='私人备注不要发送';
  return training;
 }
-const configured=(storage,{consent=true}={})=>writeAISettings(storage,{apiKey:KEY,model:'qwen-flash',consentAt:consent?new Date().toISOString():null});
+const configured=(storage,{consent=true}={})=>writeAISettings(storage,{apiKey:KEY,model:'qwen-flash',consentAt:consent?new Date().toISOString():null,dayConsentAt:consent?new Date().toISOString():null});
 const settle=async()=>{for(let i=0;i<50;i++)await new Promise(resolve=>setImmediate(resolve));};
 
 test('the AI tab explains setup, never auto-sends and hides the full key after saving',()=>{
@@ -74,6 +75,19 @@ test('the first analysis asks for explicit consent with a preview and sends noth
  }finally{globalThis.fetch=original;}
 });
 
+test('day recommendations ask for their own consent with the plan preview',()=>{
+ const training=initial(),plan=training.plans[0];plan.exercises[1].optional=true;
+ const storage=new Storage();writeAISettings(storage,{apiKey:KEY,model:'qwen-flash',consentAt:new Date().toISOString(),dayConsentAt:null});
+ const app=createAppHarness(training,{storage});
+ app.action('day-open',{id:plan.id});
+ app.action('ai-day-generate',{plan:plan.id});
+ assert.match(app.modalHtml,/启用 AI 今日推荐/);
+ assert.match(app.modalHtml,/当前计划的动作清单/);
+ assert.match(app.modalHtml,/&lt;plan&gt;/);
+ app.modalAction('cancel');
+ assert.equal(storage.getItem(AI_DAY_KEY),null);
+});
+
 test('offline AI is disabled while local records stay available',()=>{
  const storage=new Storage();configured(storage);
  const app=createAppHarness(fixture(),{storage,globals:{navigator:{onLine:false}}});
@@ -96,4 +110,67 @@ test('clearing the local key also removes the local conversation',()=>{
  assert.equal(storage.getItem(AI_CHAT_KEY),null);
  assert.match(app.html,/填写 API Key/);
  assert.doesNotMatch(app.html,/旧问题/);
+});
+
+test('the AI tab can open a chosen plan day page for today recommendations',()=>{
+ const training=initial(),storage=new Storage();configured(storage);
+ const app=createAppHarness(training,{storage});
+ app.action('nav',{view:'ai'});
+ assert.match(app.html,/去今日训练生成推荐/);
+ app.action('ai-day-open');
+ assert.match(app.modalHtml,/选择计划/);
+ app.modalAction('plan-1');
+ assert.equal(app.modalOpen,false);
+ assert.match(app.html,/AI 今日推荐/);
+ assert.match(app.html,/AI 生成今日推荐/);
+});
+
+test('AI day recommendation can be generated, toggled, edited, applied and cleared',async()=>{
+ const original=globalThis.fetch,calls=[];
+ const training=initial(),plan=training.plans[0];
+ plan.exercises=[exercise('卧推',40),{...exercise('哑铃飞鸟',12),optional:true}];
+ const reply=JSON.stringify({summary:'今天这样练',exercises:[
+  {id:plan.exercises[0].id,sets:4,reps:[6,7,8],weight:45,why:'加一点'},
+  {id:plan.exercises[1].id,sets:2,reps:[10,11,12],weight:12,why:'收尾'}
+ ]});
+ const sse='data: '+JSON.stringify({choices:[{delta:{content:reply}}]})+'\n\ndata: [DONE]\n\n';
+ globalThis.fetch=async(url,options)=>{calls.push({url,options});return new Response(sse,{status:200});};
+ try{
+  const storage=new Storage();configured(storage);
+  const app=createAppHarness(training,{storage});
+  app.action('day-open',{id:plan.id});
+  assert.match(app.html,/AI 今日推荐/);
+  assert.match(app.html,/ai-day-generate/);
+  app.action('ai-day-generate',{plan:plan.id});
+  await settle();
+  assert.equal(calls.length,1);
+  const draft=JSON.parse(storage.getItem(AI_DAY_KEY));
+  assert.equal(draft.summary,'今天这样练');
+  assert.match(app.html,/今天这样练/);
+  assert.match(app.html,/采用为今日计划/);
+  assert.match(JSON.stringify(JSON.parse(calls[0].options.body)),/strict|JSON|fixed/);
+  app.action('ai-day-apply',{plan:plan.id});
+  const saved=JSON.parse(storage.getItem(TRAINING_KEY));
+  assert.deepEqual(saved.plans[0].daily.ids,[plan.exercises[1].id]);
+  assert.equal(saved.plans[0].daily.overrides[plan.exercises[0].id].target,4);
+  assert.equal(saved.plans[0].daily.overrides[plan.exercises[1].id].weight,12);
+  assert.match(app.html,/今日：4 组/);
+  app.action('ai-day-toggle',{plan:plan.id,id:plan.exercises[1].id});
+  assert.equal(JSON.parse(storage.getItem(AI_DAY_KEY)).exercises.find(row=>row.id===plan.exercises[1].id).include,false);
+  app.action('ai-day-apply',{plan:plan.id});
+  const withoutOptional=JSON.parse(storage.getItem(TRAINING_KEY));
+  assert.deepEqual(withoutOptional.plans[0].daily.ids,[]);
+  assert.ok(withoutOptional.plans[0].daily.overrides[plan.exercises[0].id]);
+  app.action('ai-day-edit',{plan:plan.id,id:plan.exercises[0].id});
+  assert.match(app.modalHtml,/调整今日推荐/);
+  app.field('sets','5');app.field('weight','50');app.field('r0','5');app.field('r1','6');app.field('r2','8');
+  app.submit();
+  assert.equal(JSON.parse(storage.getItem(AI_DAY_KEY)).exercises[0].sets,5);
+  app.action('ai-day-apply',{plan:plan.id});
+  assert.equal(JSON.parse(storage.getItem(TRAINING_KEY)).plans[0].daily.overrides[plan.exercises[0].id].target,5);
+  app.action('ai-day-clear');
+  assert.equal(storage.getItem(AI_DAY_KEY),null);
+  app.action('day-clear-overrides',{plan:plan.id});
+  assert.equal(JSON.parse(storage.getItem(TRAINING_KEY)).plans[0].daily,undefined);
+ }finally{globalThis.fetch=original;}
 });
