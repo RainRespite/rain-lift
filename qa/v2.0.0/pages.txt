@@ -18,7 +18,9 @@ Rain Lift v2.0.0 · 线上核验
 - app.js：APP_VERSION='2.0.0'
 - ai-ui.js：HTTP 200，含 createAIUI 与「同意并开始」
 - sw.js：rainlift-shell-v2.0.0
-- 结论：v2.0.0 已部署到原手机入口 Pages。
+- 核心文件 SHA-256 与 qa/v2.0.0/static-sha256.txt 构建记录逐项一致：
+  index.html 42ac6aa9…、app.js 804c21ee…、ai-ui.js 66d20b5f…、sw.js 318723e1…
+- 结论：v2.0.0 已部署到原手机入口 Pages，线上文件与本地构建一致。
 
 标签状态：
 - git ls-remote --tags origin 尚无 v2.0.0；GitHub Desktop 的 Push origin 只推分支，不推标签。
