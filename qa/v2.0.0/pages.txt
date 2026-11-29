@@ -1,4 +1,4 @@
-Rain Lift v2.0.0 · 线上核验（推送前）
+Rain Lift v2.0.0 · 线上核验
 日期：2026-11-29（Asia/Shanghai）
 
 本地状态：
@@ -6,27 +6,26 @@ Rain Lift v2.0.0 · 线上核验（推送前）
 - 本地标签 v2.0.0（指向 32b8565）
 - 359 项测试通过；iPhone 视口浏览器核验与截图见同目录 browser.txt / browser/
 
-远端与线上：
-- git ls-remote origin HEAD → e9244b63cbfd57b7e5415a1a3473ecb9082ac781（v1.10.1 记录提交）
-- https://rainrespite.github.io/rain-lift/index.html → style/app 资源 ?v=1.10.1
-- https://rainrespite.github.io/rain-lift/app.js → APP_VERSION='1.10.1'
-- https://rainrespite.github.io/rain-lift/ai-ui.js → HTTP 404
-- 结论：线上仍是 v1.10.1，v2.0.0 尚未部署。
+推送过程：
+- 首次 git push 因本机 HTTPS 无凭据、gh 未登录、无 SSH Key 失败。
+- 随后使用已登录的 GitHub Desktop 打开本仓库并执行 Push origin；Desktop 日志：
+  2026-11-29T04:18:44Z credential-helper: found GitHub credential for https://github.com/ in store
+  2026-11-29T04:18:46Z Executing push: git push --progress -- origin main:main (took 3.010s)
+- 远端 main 已更新为 072617b（含 32b8565 发布提交与发布记录）。
 
-推送尝试：
-- git push origin main → fatal: could not read Username for 'https://github.com': terminal prompts disabled
-- git push origin v2.0.0 → 同上
-- gh auth status → You are not logged into any GitHub hosts
-- SSH：无 ~/.ssh/*.pub；ssh -T git@github.com → Permission denied (publickey)
+线上核验（https://rainrespite.github.io/rain-lift/）：
+- index.html 资源：?v=2.0.0
+- app.js：APP_VERSION='2.0.0'
+- ai-ui.js：HTTP 200，含 createAIUI 与「同意并开始」
+- sw.js：rainlift-shell-v2.0.0
+- 结论：v2.0.0 已部署到原手机入口 Pages。
 
-完成推送的任一方式：
-1) 在终端运行 `gh auth login`（选 GitHub.com / HTTPS / 浏览器登录），完成后执行：
-   git -C "<rain-lift-main 路径>" push origin main
-   git -C "<rain-lift-main 路径>" push origin v2.0.0
-2) 或用已登录的 GitHub Desktop 添加本仓库后点「Push origin」，并确认标签 v2.0.0 一并推送。
+标签状态：
+- git ls-remote --tags origin 尚无 v2.0.0；GitHub Desktop 的 Push origin 只推分支，不推标签。
+- 本地标签 v2.0.0 已存在；待 GitHub CLI 登录或网页端创建后补推。可执行：
+  git push origin v2.0.0
+  或在 GitHub 仓库 Releases/Tags 页面基于提交 32b8565 创建标签 v2.0.0。
 
-推送后线上核对：
-- index.html 资源为 ?v=2.0.0
-- app.js 的 APP_VERSION 为 2.0.0
-- ai-ui.js 返回 200
-- sw.js 缓存名为 rainlift-shell-v2.0.0
+有效 Key 与真机：
+- 线上版本可以打开 AI 页，但本次仍未使用有效百炼 Key 发起 200 流式请求；需用户创建 Key 后在手机应用内点「测试连接」和「生成解读」验收。
+- iPhone Safari / 主屏幕 PWA 真机仍待用户验收。
