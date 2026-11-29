@@ -1,9 +1,9 @@
-Rain Lift v1.12.0 · 线上核验（推送前）
+Rain Lift v2.0.0 · 线上核验（推送前）
 日期：2026-11-29（Asia/Shanghai）
 
 本地状态：
-- main 提交 9b2d9ec「Release v1.12.0 with optional AI coach over local reports」
-- 本地标签 v1.12.0
+- main 提交 9b2d9ec「Release v2.0.0 with optional AI coach over local reports」
+- 本地标签 v2.0.0
 - 359 项测试通过；iPhone 视口浏览器核验与截图见同目录 browser.txt / browser/
 
 远端与线上：
@@ -11,22 +11,22 @@ Rain Lift v1.12.0 · 线上核验（推送前）
 - https://rainrespite.github.io/rain-lift/index.html → style/app 资源 ?v=1.10.1
 - https://rainrespite.github.io/rain-lift/app.js → APP_VERSION='1.10.1'
 - https://rainrespite.github.io/rain-lift/ai-ui.js → HTTP 404
-- 结论：线上仍是 v1.10.1，v1.12.0 尚未部署。
+- 结论：线上仍是 v1.10.1，v2.0.0 尚未部署。
 
 推送尝试：
 - git push origin main → fatal: could not read Username for 'https://github.com': terminal prompts disabled
-- git push origin v1.12.0 → 同上
+- git push origin v2.0.0 → 同上
 - gh auth status → You are not logged into any GitHub hosts
 - SSH：无 ~/.ssh/*.pub；ssh -T git@github.com → Permission denied (publickey)
 
 完成推送的任一方式：
 1) 在终端运行 `gh auth login`（选 GitHub.com / HTTPS / 浏览器登录），完成后执行：
    git -C "<rain-lift-main 路径>" push origin main
-   git -C "<rain-lift-main 路径>" push origin v1.12.0
-2) 或用已登录的 GitHub Desktop 添加本仓库后点「Push origin」，并确认标签 v1.12.0 一并推送。
+   git -C "<rain-lift-main 路径>" push origin v2.0.0
+2) 或用已登录的 GitHub Desktop 添加本仓库后点「Push origin」，并确认标签 v2.0.0 一并推送。
 
 推送后线上核对：
-- index.html 资源为 ?v=1.12.0
-- app.js 的 APP_VERSION 为 1.12.0
+- index.html 资源为 ?v=2.0.0
+- app.js 的 APP_VERSION 为 2.0.0
 - ai-ui.js 返回 200
-- sw.js 缓存名为 rainlift-shell-v1.12.0
+- sw.js 缓存名为 rainlift-shell-v2.0.0

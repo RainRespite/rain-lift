@@ -1,5 +1,5 @@
-import {AI_KEY_MAX,AI_MODELS,clearAISettings,maskKey,readAIChat,readAISettings,streamChat,testConnection,writeAIChat,writeAISettings} from './ai-client.js?v=1.12.0';
-import {ANALYZE_REQUEST,PLAN_REQUEST,buildReportForAI,compactContext,messagesForAI} from './ai-context.js?v=1.12.0';
+import {AI_KEY_MAX,AI_MODELS,clearAISettings,maskKey,readAIChat,readAISettings,streamChat,testConnection,writeAIChat,writeAISettings} from './ai-client.js?v=2.0.0';
+import {ANALYZE_REQUEST,PLAN_REQUEST,buildReportForAI,compactContext,messagesForAI} from './ai-context.js?v=2.0.0';
 
 // The AI tab is read-only: it never writes training, health, metadata or plans.
 // The report is generated locally and only leaves the device after an explicit send.

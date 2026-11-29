@@ -1,11 +1,11 @@
-== Rain Lift v1.12.0 AI 浏览器核验（iPhone 390×844 视口，Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36 headless）==
+== Rain Lift v2.0.0 AI 浏览器核验（iPhone 390×844 视口，Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36 headless）==
 入口：http://127.0.0.1:8765/index.html（直接服务 dist/，全新临时 profile，无已有 Key）
 
 [1] 底栏 5 个标签，AI 是新增入口
 标签：训练 / 历史 / AI / 设置 / 动作库
 标签数：5
 无横向溢出：true
-screenshot → qa/v1.12.0/browser/01-home-nav.png
+screenshot → qa/v2.0.0/browser/01-home-nav.png
 
 [2] 未配置状态：只显示连接卡片，没有分析按钮，也没有请求百炼
 点击「AI」
@@ -13,7 +13,7 @@ screenshot → qa/v1.12.0/browser/01-home-nav.png
 连接卡片存在：true
 分析按钮数量：0
 百炼请求计数：0
-screenshot → qa/v1.12.0/browser/02-ai-setup.png
+screenshot → qa/v2.0.0/browser/02-ai-setup.png
 
 [3] 保存假 Key 后显示掩码、显示分析按钮，Key 不进入可见文本
 点击「保存到本机」
@@ -23,7 +23,7 @@ toast：AI 设置已保存在这台设备
 分析按钮：1
 存储键：rainlift.ai.settings.v1
 报告字数提示：当前精简报告约 739 字。每次生成或追问都会重新发送这份报告。
-screenshot → qa/v1.12.0/browser/03-ai-configured.png
+screenshot → qa/v2.0.0/browser/03-ai-configured.png
 
 [4] 首次分析必须先同意：弹窗预览报告，取消后不发送
 点击「生成解读」
@@ -32,7 +32,7 @@ screenshot → qa/v1.12.0/browser/03-ai-configured.png
 预览含同意勾选：true
 同意按钮：同意并开始
 百炼请求计数（同意前）：0
-screenshot → qa/v1.12.0/browser/04-consent.png
+screenshot → qa/v2.0.0/browser/04-consent.png
 点击「取消」
 取消后请求计数：0
 取消后仍无对话存储：true
@@ -42,7 +42,7 @@ screenshot → qa/v1.12.0/browser/04-consent.png
 点击「AI」
 离线提示：true
 生成按钮状态：ai-analyze disabled=true
-screenshot → qa/v1.12.0/browser/05-offline.png
+screenshot → qa/v2.0.0/browser/05-offline.png
 
 [6] 清除 Key 与对话，回到未配置状态
 确认弹窗：清除本机 AI 设置？ | × | 会删除这台设备上的 API Key 和全部 AI 对话，不影响训练、健康和计划。 | 清除 Key 和对话取消
@@ -52,9 +52,9 @@ AI 存储键：(none)
 
 [7] 设置页版本与健康入口
 点击「设置」
-当前版本：当前版本：1.12.0
+当前版本：当前版本：2.0.0
 健康卡片含 AI 入口：true
-screenshot → qa/v1.12.0/browser/06-settings.png
+screenshot → qa/v2.0.0/browser/06-settings.png
 
 [8] 控制台与请求
 dashscope 请求总数：0

@@ -43,7 +43,7 @@ async function evaluate(fnBody) {
 async function shot(name) {
   const r = await send('Page.captureScreenshot', {format: 'png'});
   writeFileSync(OUT + name + '.png', Buffer.from(r.data, 'base64'));
-  log('screenshot → qa/v1.12.0/browser/' + name + '.png');
+  log('screenshot → qa/v2.0.0/browser/' + name + '.png');
 }
 const mainText = () => evaluate('return document.querySelector("main").innerText.replace(/\\n+/g," | ");');
 async function clickText(selector, label) {
@@ -79,9 +79,10 @@ try {
   `});
   await send('Emulation.setDeviceMetricsOverride', {width: 390, height: 844, deviceScaleFactor: 2, mobile: true});
   await send('Page.navigate', {url: PAGE});
-  await sleep(2500);
+  for (let i = 0; i < 100 && (await evaluate('return document.querySelectorAll(".bottom button").length')) < 5; i++) await sleep(200);
+  await sleep(400);
 
-  log('== Rain Lift v1.12.0 AI 浏览器核验（iPhone 390×844 视口，' + await evaluate('return navigator.userAgent') + ' headless）==');
+  log('== Rain Lift v2.0.0 AI 浏览器核验（iPhone 390×844 视口，' + await evaluate('return navigator.userAgent') + ' headless）==');
   log('入口：' + PAGE + '（直接服务 dist/，全新临时 profile，无已有 Key）');
 
   log('\n[1] 底栏 5 个标签，AI 是新增入口');

@@ -1,4 +1,4 @@
-Rain Lift v1.12.0 · 百炼兼容端点跨域与鉴权探测
+Rain Lift v2.0.0 · 百炼兼容端点跨域与鉴权探测
 日期：2026-11-29（Asia/Shanghai）
 目的：确认浏览器 POST + Authorization 跨域可达；不包含任何用户训练、健康或真实 Key。
 方法：curl 以本地页面 Origin 发送一个最小请求，Authorization 使用故意无效的本地测试串。

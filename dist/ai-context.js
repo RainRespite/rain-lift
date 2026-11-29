@@ -1,4 +1,4 @@
-import {generateAIReport,reportToText} from './ai-report.js?v=1.12.0';
+import {generateAIReport,reportToText} from './ai-report.js?v=2.0.0';
 
 export const CONTEXT_LIMIT=20000;
 
