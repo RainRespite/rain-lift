@@ -1,0 +1,21 @@
+== Rain Lift v2.2.5 发布核验（2026-11-30）==
+
+本地发布：
+- 分支 main，提交 908912d（Release v2.2.5 with per-exercise three-session AI briefs）
+- 标签 v2.2.5 已创建（本地）
+- 410 项自动化通过、0 失败（qa/v2.2.5/tests-final.txt）
+- 浏览器核验通过（qa/v2.2.5/browser.txt），3 张截图、0 个运行时异常
+
+远端与线上基线（推送前核对）：
+- origin/main = 5e87265（v2.2.4 记录）；本地领先 1 个提交（908912d）
+- 线上 app.js = 2.2.4（v2.2.4 已由用户推送）
+- 远端仍无 v2.x 标签
+
+推送尝试：
+- git push origin main → fatal: could not read Username for 'https://github.com'
+- 本机仍无 GitHub 凭据
+
+待办：
+1. GitHub Desktop 推送 main（908912d）与标签 v2.2.5（标签可选）；
+2. 推送后核对：app.js 2.2.5、sw.js rainlift-shell-v2.2.5、28 个静态文件哈希一致；
+3. 真实百炼 Key 检查「计划 · 动作 / 组数 / 每组重量次数 / 日期」格式；iPhone 真机待验收。
