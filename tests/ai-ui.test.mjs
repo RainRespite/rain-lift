@@ -173,7 +173,11 @@ test('AI day recommendation can be generated, toggled, edited, applied and clear
   assert.equal(draft.summary,'今天这样练');
   assert.match(app.html,/今天这样练/);
   assert.match(app.html,/采用为今日计划/);
-  assert.match(JSON.stringify(JSON.parse(calls[0].options.body)),/strict|JSON|fixed/);
+  const requestText=JSON.stringify(JSON.parse(calls[0].options.body));
+  assert.match(requestText,/strict|JSON|fixed/);
+  assert.match(requestText,/<evidence>/);
+  assert.match(requestText,/<rules>/);
+  assert.match(app.html,/推荐依据（训练科学）/);
   app.action('ai-day-apply',{plan:plan.id});
   const saved=JSON.parse(storage.getItem(TRAINING_KEY));
   assert.deepEqual(saved.plans[0].daily.ids,[plan.exercises[1].id]);

@@ -66,6 +66,12 @@ test('day plan messages carry the deterministic evidence block when provided',()
  assert.match(messages[1].content,/<evidence>/);
  assert.match(messages[1].content,/42\.5/);
  assert.match(DAY_SYSTEM_PROMPT,/suggest/);
+ const rules={volume:{胸:{weeklySets:18,max:20}},readiness:{status:'low',reasons:['睡眠 5.5 小时']}};
+ const withRules=messagesForDayPlan({context:'REPORT-DATA',plan,evidence,rules});
+ assert.match(withRules[1].content,/<rules>/);
+ assert.match(withRules[1].content,/weeklySets/);
+ assert.match(DAY_SYSTEM_PROMPT,/10–20 组/);
+ assert.match(DAY_SYSTEM_PROMPT,/恢复状态 low/);
 });
 
 test('day plan messages include only the plan ids and demand strict JSON',()=>{

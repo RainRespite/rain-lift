@@ -52,6 +52,30 @@ test('missing fixed actions are filled from the plan and invalid numbers fall ba
  assert.equal(result.exercises[1].why,'按计划保留');
 });
 
+test('science rules hold weight and trim optional sets after the model answers',()=>{
+ const {plan,fixed,optional}=fixture();
+ const science={
+  readiness:{status:'low',reasons:['睡眠 5.5 小时'],signals:{}},
+  evidence:{[fixed.id]:{suggest:{baseWeight:20,basis:'最近 20kg×10；保持'}}},
+  groups:{},notes:['恢复信号偏低：不加重，可选动作各减 1 组']
+ };
+ const draft=parseDayRecommendation(json({summary:'今天这样练',exercises:[
+  {id:fixed.id,sets:4,reps:[8,9,10],weight:40,why:'冲一把'},
+  {id:optional.id,sets:3,reps:[10,11,12],weight:10,why:'补容量'}
+ ]}),plan,{now:NOW,science});
+ assert.equal(draft.exercises.find(row=>row.id===fixed.id).weight,20);
+ assert.equal(draft.exercises.find(row=>row.id===optional.id).sets,2);
+ assert.ok(draft.notes.some(note=>/恢复/.test(note)));
+});
+
+test('science evidence clamps wild sets and weight even without the legacy evidence argument',()=>{
+ const {plan,fixed}=fixture();
+ const science={readiness:{status:'normal',reasons:[],signals:{}},evidence:{[fixed.id]:{suggest:{sets:3,weight:42.5,baseWeight:40,step:2.5,mode:'external'}}},groups:{},notes:[]};
+ const draft=parseDayRecommendation(json({exercises:[{id:fixed.id,sets:9,reps:[6,7,8],weight:80,why:'冲一把'}]}),plan,{now:NOW,science});
+ assert.equal(draft.exercises[0].sets,3);
+ assert.equal(draft.exercises[0].weight,42.5);
+});
+
 test('optional actions omitted by AI stay out of today while all fixed stay in',()=>{
  const {plan,fixed,second}=fixture();
  const result=parseDayRecommendation(json({summary:'只练固定',exercises:[{id:fixed.id,sets:5,reps:[5,5,5],weight:50}]}),plan,{now:NOW});

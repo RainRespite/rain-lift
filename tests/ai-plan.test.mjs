@@ -43,6 +43,14 @@ test('weights hold when reps are below the top of the range, and no history fall
  assert.match(empty[plan.exercises[0].id].suggest.basis,/沿用计划/);
 });
 
+test('sets near failure hold the weight even at the top of the rep range',()=>{
+ const {training,plan}=trained(12,40);
+ training.history[0].movements[0].sets[2].performance={schemaVersion:1,setType:'normal',toFailure:false,effort:{kind:'exact',rpe:9},effortBasis:{weight:40,reps:12,bodyWeightKg:null}};
+ const suggest=buildDayEvidence(training,plan,{now:NOW,metadata:{defaultLoadType:'external'}})[plan.exercises[0].id].suggest;
+ assert.equal(suggest.weight,40);
+ assert.match(suggest.basis,/接近力竭/);
+});
+
 test('bodyweight-plus-extra evidence suggests extra weight from the stored load',()=>{
  const training=initial(),plan=training.plans[0];
  plan.exercises=[{...exercise('引体',5),step:2.5,progression:{enabled:true,minReps:8,maxReps:12}}];

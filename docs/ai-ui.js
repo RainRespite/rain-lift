@@ -1,7 +1,7 @@
-import {AI_KEY_MAX,AI_MODELS,clearAISettings,maskKey,readAIChat,readAISettings,streamChat,testConnection,writeAIChat,writeAISettings} from './ai-client.js?v=2.2.1';
-import {ANALYZE_REQUEST,buildReportForAI,compactContext,dayPlanPayload,messagesForAI,messagesForDayPlan} from './ai-context.js?v=2.2.1';
-import {clearDayDraft,dayApplyPayload,parseDayRecommendation,readDayDraft,toggleDayExercise,updateDayExercise,writeDayDraft} from './ai-day.js?v=2.2.1';
-import {buildDayEvidence} from './ai-plan.js?v=2.2.1';
+import {AI_KEY_MAX,AI_MODELS,clearAISettings,maskKey,readAIChat,readAISettings,streamChat,testConnection,writeAIChat,writeAISettings} from './ai-client.js?v=2.2.2';
+import {ANALYZE_REQUEST,SCIENCE_REFERENCES,TRAINING_PRINCIPLES,buildReportForAI,compactContext,dayPlanPayload,messagesForAI,messagesForDayPlan} from './ai-context.js?v=2.2.2';
+import {clearDayDraft,dayApplyPayload,parseDayRecommendation,readDayDraft,toggleDayExercise,updateDayExercise,writeDayDraft} from './ai-day.js?v=2.2.2';
+import {buildDayScience} from './training-science.js?v=2.2.2';
 
 // The AI tab is read-only: it never writes training, health, metadata or plans.
 // The report is generated locally and only leaves the device after an explicit send.
@@ -195,8 +195,23 @@ export function createAIUI({storage,training,trainingError=()=>null,reportInputs
 
  const numberText=value=>Number(value).toLocaleString('zh-CN',{maximumFractionDigits:2});
 
+ function scienceFor(plan){
+  try{const inputs=reportInputs();return buildDayScience(training(),plan,{health:inputs?.health??null,metadata:inputs?.metadata??null});}
+  catch{return null;}
+ }
+ function groupVolumeText(science){
+  const groups=Object.values(science?.groups??{});
+  if(!groups.length)return '计划动作未设置主类，周组数不参与约束';
+  return groups.map(group=>`${group.group} ${group.weeklySets}/${group.max}`).join(' · ');
+ }
+ function readinessLabel(readiness){
+  return {low:'偏低',watch:'一般',normal:'正常',unknown:'数据不足'}[readiness?.status]??'数据不足';
+ }
+ function rulesFor(science){
+  return science?{volume:science.groups,readiness:{status:science.readiness.status,reasons:science.readiness.reasons},ungroupedSets:science.volume.ungroupedSets,notes:science.notes}:null;
+ }
  function dayCard(plan){
-  const current=settings(),draft=readDayDraft(storage,plan),running=dayRun?.planID===plan.id;
+  const current=settings(),draft=readDayDraft(storage,plan),running=dayRun?.planID===plan.id,science=scienceFor(plan);
   const optionalCount=(plan?.exercises??[]).filter(exercise=>exercise.optional).length;
   let body='';
   if(!current){
@@ -206,7 +221,7 @@ export function createAIUI({storage,training,trainingError=()=>null,reportInputs
   }else{
    if(dayError)body+=`<aside class="warning">${esc(dayError)}</aside>`;
    if(draft){
-    body+=`<p class="muted">${esc(draft.summary)}</p><div class="ai-day-list">${draft.exercises.map(row=>dayRow(plan,row)).join('')}</div>`;
+    body+=`<p class="muted">${esc(draft.summary)}</p>${Array.isArray(draft.notes)&&draft.notes.length?`<aside class="warning">${draft.notes.map(esc).join('<br>')}</aside>`:''}<div class="ai-day-list">${draft.exercises.map(row=>dayRow(plan,row)).join('')}</div>`;
     body+=`<div class="ai-day-actions"><button class="primary wide" data-action="ai-day-apply" data-plan="${esc(plan.id)}">采用为今日计划</button><button class="outline" data-action="ai-day-regenerate" data-plan="${esc(plan.id)}">重新生成</button><button class="text-button" data-action="ai-day-clear" data-plan="${esc(plan.id)}">清除推荐</button></div>`;
     body+=`<p class="footnote">${draft.appliedAt?'已应用到今天；修改后需再次采用。':'采用只改今天的选择和组次/重量，不改固定计划。'}${draft.ignored?` 已忽略 ${draft.ignored} 个不在计划中的动作。`:''}</p>`;
    }else{
@@ -214,7 +229,8 @@ export function createAIUI({storage,training,trainingError=()=>null,reportInputs
    }
    if(!optionalCount)body+=`<p class="footnote">这个计划没有「当日选」动作：AI 只能调整固定动作的组次/重量。想让它有更多选择，先把动作设为当日选。</p>`;
   }
-  return `<section class="ai-day-card"><div class="row section-heading"><h2>AI 今日推荐</h2><span class="count">${optionalCount?`${optionalCount} 个当日选`:'仅固定'}</span></div>${body}</section>`;
+  const scienceBlock=`<p class="footnote">近 7 天：${esc(groupVolumeText(science))} · 恢复：${esc(readinessLabel(science?.readiness))}</p>${science?.readiness?.status==='low'?`<aside class="warning">${esc(science.readiness.reasons.join('；'))}；今天不加重，可选动作减 1 组。</aside>`:''}<details class="ai-settings"><summary>推荐依据（训练科学）</summary><ul>${TRAINING_PRINCIPLES.map(item=>`<li>${esc(item.text)} <span class="muted">（${esc(item.source)}）</span></li>`).join('')}</ul><p class="footnote">参考：${SCIENCE_REFERENCES.map(esc).join('；')}。这些是通用训练原则，不构成医疗或康复建议。</p></details>`;
+  return `<section class="ai-day-card"><div class="row section-heading"><h2>AI 今日推荐</h2><span class="count">${optionalCount?`${optionalCount} 个当日选`:'仅固定'}</span></div>${scienceBlock}${body}</section>`;
  }
 
  function dayRow(plan,row){
@@ -230,21 +246,21 @@ export function createAIUI({storage,training,trainingError=()=>null,reportInputs
   if(!online()){toast('AI 需要联网');return;}
   const info=context();
   if(info.error){dayError=info.error;render();return;}
-  let evidence={};
-  try{evidence=buildDayEvidence(training(),plan,{metadata:reportInputs()?.metadata??null});}
+  let science=null;
+  try{const inputs=reportInputs();science=buildDayScience(training(),plan,{health:inputs?.health??null,metadata:inputs?.metadata??null});}
   catch(error){dayError=error.message||'无法读取最近表现';render();return;}
-  ensureConsent(current,()=>startDay(plan,current,info,evidence),{label:'当前计划的动作清单（动作、组数、次数、重量）与最近表现证据',preview:`<plan>\n${JSON.stringify(dayPlanPayload(plan))}\n</plan>\n\n<evidence>\n${JSON.stringify(evidence)}\n</evidence>`,scope:'day'});
+  ensureConsent(current,()=>startDay(plan,current,info,science),{label:'当前计划的动作清单（动作、组数、次数、重量）、最近表现与周容量规则',preview:`<plan>\n${JSON.stringify(dayPlanPayload(plan))}\n</plan>\n\n<evidence>\n${JSON.stringify(science.evidence)}\n</evidence>\n\n<rules>\n${JSON.stringify(rulesFor(science))}\n</rules>`,scope:'day'});
  }
 
- async function startDay(plan,current,info,evidence){
+ async function startDay(plan,current,info,science){
   if(dayRun)return;
   dayError='';
   const controller=new AbortController();
   dayRun={planID:plan.id,controller};
   render();
   try{
-   const result=await streamChat({apiKey:current.apiKey,model:current.model,messages:messagesForDayPlan({context:info.text,plan,evidence}),signal:controller.signal,maxTokens:1200,timeoutMs:120000});
-   const draft=parseDayRecommendation(result.text,plan,{evidence});
+   const result=await streamChat({apiKey:current.apiKey,model:current.model,messages:messagesForDayPlan({context:info.text,plan,evidence:science.evidence,rules:rulesFor(science)}),signal:controller.signal,maxTokens:1200,timeoutMs:120000});
+   const draft=parseDayRecommendation(result.text,plan,{science});
    writeDayDraft(storage,draft);
    toast('今日推荐已生成，可调整后采用');
   }catch(error){

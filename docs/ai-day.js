@@ -1,4 +1,5 @@
-import {dayKey,planFixedExercises,planOptionalExercises} from './data.js?v=2.2.1';
+import {dayKey,planFixedExercises,planOptionalExercises} from './data.js?v=2.2.2';
+import {applyDayScience} from './training-science.js?v=2.2.2';
 
 export const AI_DAY_KEY='rainlift.ai.day.v1';
 
@@ -15,7 +16,7 @@ function balancedWeight(value,suggestion){
  return value<low||value>high?suggestion.weight:value;
 }
 
-export function parseDayRecommendation(text,plan,{now=Date.now(),evidence={}}={}){
+export function parseDayRecommendation(text,plan,{now=Date.now(),evidence={},science=null}={}){
  if(!plan)throw Error('找不到这个计划。');
  const fixed=planFixedExercises(plan),optional=planOptionalExercises(plan);
  if(!fixed.length&&!optional.length)throw Error('这个计划还没有动作。');
@@ -26,6 +27,7 @@ export function parseDayRecommendation(text,plan,{now=Date.now(),evidence={}}={}
  if(start<0||end<=start)throw Error('AI 没有返回可识别的 JSON。');
  let data;try{data=JSON.parse(raw.slice(start,end+1));}catch{throw Error('AI 返回的 JSON 无法解析，请重试。');}
  const byID=new Map([...fixed,...optional].map(e=>[e.id,e]));
+ const hints=science?.evidence??evidence??{};
  const seen=new Set(),given=new Map();let ignored=0;
  for(const item of Array.isArray(data.exercises)?data.exercises:[]){
   const id=typeof item?.id==='string'?item.id:'';
@@ -33,7 +35,7 @@ export function parseDayRecommendation(text,plan,{now=Date.now(),evidence={}}={}
   seen.add(id);given.set(id,item);
  }
  const rows=[...fixed.map(e=>[e,true]),...optional.map(e=>[e,false])].map(([e,isFixed])=>{
-  const item=given.get(e.id),suggestion=evidence?.[e.id]?.suggest;
+  const item=given.get(e.id),suggestion=hints?.[e.id]?.suggest;
   if(!item&&!isFixed)return null;
   const askedSets=validSets(item?.sets)?item.sets:null,askedWeight=validWeight(item?.weight)?item.weight:null;
   let sets=askedSets??suggestion?.sets??e.target,setsAdjusted=false;
@@ -49,8 +51,10 @@ export function parseDayRecommendation(text,plan,{now=Date.now(),evidence={}}={}
   };
  }).filter(Boolean);
  if(!rows.length)throw Error('AI 没有给出可用的动作，请重试。');
- return {format:'rainlift-ai-day',version:1,planID:plan.id,date:dayKey(now),createdAt:now,
+ const draft={format:'rainlift-ai-day',version:1,planID:plan.id,date:dayKey(now),createdAt:now,
   summary:cleanText(data.summary,60)||'今日训练推荐',exercises:rows,ignored};
+ if(science)applyDayScience(draft,science,plan,{now});
+ return draft;
 }
 
 export function reconcileDayDraft(draft,plan,{now=Date.now()}={}){
@@ -69,7 +73,7 @@ export function reconcileDayDraft(draft,plan,{now=Date.now()}={}){
  for(const e of fixed)if(!seen.has(e.id))rows.push(baseRow(e));
  const order=new Map([...fixed,...optional].map((e,index)=>[e.id,index]));
  rows.sort((a,b)=>order.get(a.id)-order.get(b.id));
- return {...draft,exercises:rows,summary:cleanText(draft.summary,60)||'今日训练推荐'};
+ return {...draft,exercises:rows,summary:cleanText(draft.summary,60)||'今日训练推荐',notes:Array.isArray(draft.notes)?draft.notes.slice(0,4):[]};
 }
 
 export function readDayDraft(storage,plan,{now=Date.now()}={}){

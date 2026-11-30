@@ -1,8 +1,8 @@
 // Deterministic day-plan evidence: recent working sets per planned exercise,
 // plus a conservative next-session suggestion the AI may only nudge.
-import {identityConflict} from './data.js?v=2.2.1';
-import {getExerciseLoadType} from './exercise-meta.js?v=2.2.1';
-import {isWorkingSet} from './performance.js?v=2.2.1';
+import {identityConflict} from './data.js?v=2.2.2';
+import {getExerciseLoadType} from './exercise-meta.js?v=2.2.2';
+import {isWorkingSet,performanceDetails} from './performance.js?v=2.2.2';
 
 export const EVIDENCE_LOOKBACK_DAYS = 120;
 const DAY = 86400000;
@@ -54,11 +54,19 @@ function suggestionFor(training, exercise, recent, metadata) {
   const maxReps = exercise.progression?.enabled ? exercise.progression.maxReps : Math.max(...exercise.reps);
   const minReps = exercise.progression?.enabled ? exercise.progression.minReps : Math.min(...exercise.reps);
   const allAtTop = work.every(set => set.reps >= maxReps);
+  const nearFailure = work.some(set => {
+    const mark = performanceDetails(set);
+    if (mark?.toFailure) return true;
+    const effort = mark?.effort;
+    return !!effort && (effort.kind === 'exact' || effort.kind === 'at_most') && effort.rpe > 8;
+  });
   const step = Number.isFinite(exercise.step) && exercise.step >= .01 && exercise.step <= 1000 ? exercise.step : null;
   const repsText = work.map(set => set.reps).join('/');
   let weight = baseWeight, basis;
   if (!sameWeight) {
     basis = `最近 ${latest.date} 多重量，按最近一组 ${baseWeight}${unit} 保持`;
+  } else if (nearFailure) {
+    basis = `最近 ${latest.date} ${baseWeight}${unit}×${repsText}；接近力竭，保持`;
   } else if (allAtTop && step !== null) {
     const next = Math.round((baseWeight + step) * 100) / 100;
     if (next <= 10000) { weight = next; basis = `最近 ${latest.date} ${baseWeight}${unit}×${repsText}；加 ${step}${unit}`; }
