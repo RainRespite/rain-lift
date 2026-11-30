@@ -1,19 +1,19 @@
-import {KEY,TRAINING_V2_KEY,uid,exercise,initial,validate,parseBackup,identityConflict,identityNames,splitExerciseIdentity,confirmExerciseIdentity,reviseExercise,previous,suggested,start,record,removeSet,finish,deleteHistory,restoreHistory,remaining,findSet,Repository,libraryExercises,putLibraryExercise,usedExerciseGroups,exerciseGroupLabel,normalizeGroupName,syncExerciseGroup,syncExerciseName,dayKey,planFixedExercises,planOptionalExercises,dailyExercises,todayExercises,pickDailyExercises,applyDayPlan,dayOverrides,clearDayOverrides} from './data.js?v=2.2.0';
-import {createHealthUI} from './health-ui.js?v=2.2.0';
-import {createBodyUI,prepareStorage} from './body-ui.js?v=2.2.0';
-import {SET_TYPES,effortLabel,performanceCountText,performanceDetails,setPerformance,setTypeOf,trainingSetCounts} from './performance.js?v=2.2.0';
-import {recordsPanel} from './records-ui.js?v=2.2.0';
-import {DEFAULT_REP_RANGE,LOOKBACK_DAYS,recommendProgression,validateProgression} from './progression.js?v=2.2.0';
-import {createAIUI} from './ai-ui.js?v=2.2.0';
+import {KEY,TRAINING_V2_KEY,uid,exercise,initial,validate,parseBackup,identityConflict,identityNames,splitExerciseIdentity,confirmExerciseIdentity,reviseExercise,previous,suggested,start,record,removeSet,finish,deleteHistory,restoreHistory,remaining,findSet,Repository,libraryExercises,putLibraryExercise,usedExerciseGroups,exerciseGroupLabel,normalizeGroupName,syncExerciseGroup,syncExerciseName,dayKey,planFixedExercises,planOptionalExercises,dailyExercises,todayExercises,pickDailyExercises,applyDayPlan,dayOverrides,clearDayOverrides} from './data.js?v=2.2.1';
+import {createHealthUI} from './health-ui.js?v=2.2.1';
+import {createBodyUI,prepareStorage} from './body-ui.js?v=2.2.1';
+import {SET_TYPES,effortLabel,performanceCountText,performanceDetails,setPerformance,setTypeOf,trainingSetCounts} from './performance.js?v=2.2.1';
+import {recordsPanel} from './records-ui.js?v=2.2.1';
+import {DEFAULT_REP_RANGE,LOOKBACK_DAYS,recommendProgression,validateProgression} from './progression.js?v=2.2.1';
+import {createAIUI} from './ai-ui.js?v=2.2.1';
 
-const APP_VERSION='2.2.0';
+const APP_VERSION='2.2.1';
 const store=prepareStorage(localStorage);
 const isIPhone=/\biPhone\b/.test(navigator.userAgent??'');
 const clockShortcutName='Rain Lift 组间休息';
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>Number(n).toLocaleString('zh-CN',{maximumFractionDigits:2}),date=n=>new Date(n).toLocaleDateString('zh-CN',{month:'long',day:'numeric'});
 let repo;try{repo=new Repository(store);}catch{repo={db:initial(),writable:false,loadError:'浏览器存储不可用，请退出无痕浏览或检查浏览器设置。',change(){throw Error(this.loadError);}};}
-let view='today',selected=null,historyID=null,tab='exercise',libraryGroup=null,lastTap=0,audio,awake=null,offlineReady=false,dayPlan=null;
+let view='today',selected=null,historyID=null,tab='session',libraryGroup=null,lastTap=0,audio,awake=null,offlineReady=false,dayPlan=null;
 let nextSet=null;
 const initialRecordsFilter={range:'30',group:null,metric:'load',weight:null};
 const recordFields={'record-range':'range','record-group':'group','record-metric':'metric','record-weight':'weight'};
@@ -609,9 +609,8 @@ function history(){
   const entries=matched.length?matched.map(s=>historySession(s,historyID)).join(''):'<div class="empty"><p>还没有已完成的训练记录。</p></div>';
   return `<button class="text-button" data-action="history-back">‹ 全部历史</button><h1>${esc(name)}</h1>${records}${entries}`;
  }
- const seen=new Set(),exercises=sessions.flatMap(s=>s.movements).filter(m=>m.sets.length&&!identityConflict(db(),m.exercise.id)&&!seen.has(m.exercise.id)&&seen.add(m.exercise.id));
  const deleted=[...(db().deletedHistory??[])].sort((a,b)=>b.deletedAt-a.deletedAt);
- return `<p class="eyebrow">每一次训练，都有迹可循</p><h1>训练历史</h1>${identityWarnings()}<div class="segmented"><button data-action="history-tab" data-tab="exercise" class="${tab==='exercise'?'selected':''}">按动作</button><button data-action="history-tab" data-tab="session" class="${tab==='session'?'selected':''}">按训练</button><button data-action="history-tab" data-tab="deleted" class="${tab==='deleted'?'selected':''}">最近删除${deleted.length?` (${deleted.length})`:''}</button></div>${tab==='deleted'?`<p class="footnote">已删除的训练不计入历史和上次表现，可随时恢复。备份也会保留这些记录，不会自动清空。</p>${deleted.length?deleted.map(entry=>historySession(entry.session,null,true)).join(''):'<div class="empty"><p>没有已删除的训练。</p></div>'}`:!sessions.length?'<div class="empty"><h2>还没有完成的训练</h2><p>训练结束后，重量和次数会出现在这里。</p></div>':tab==='session'?sessions.map(s=>historySession(s)).join(''):`<div class="history-list">${exercises.map(m=>`<button data-action="history-open" data-id="${m.exercise.id}" class="history-item"><div><b>${esc(exerciseName(m.exercise.id))}</b><small>${m.sets.map(s=>bodyUI.setText(s,m.exercise.unit)+' × '+s.reps).join(' / ')}</small></div><span>›</span></button>`).join('')}</div>`}`;
+ return `<p class="eyebrow">每一次训练，都有迹可循</p><h1>训练历史</h1>${identityWarnings()}<div class="segmented"><button data-action="history-tab" data-tab="session" class="${tab==='session'?'selected':''}">按训练</button><button data-action="history-tab" data-tab="deleted" class="${tab==='deleted'?'selected':''}">最近删除${deleted.length?` (${deleted.length})`:''}</button></div>${tab==='deleted'?`<p class="footnote">已删除的训练不计入历史和上次表现，可随时恢复。备份也会保留这些记录，不会自动清空。</p>${deleted.length?deleted.map(entry=>historySession(entry.session,null,true)).join(''):'<div class="empty"><p>没有已删除的训练。</p></div>'}`:!sessions.length?'<div class="empty"><h2>还没有完成的训练</h2><p>训练结束后，重量和次数会出现在这里。</p></div>':sessions.map(s=>historySession(s)).join('')}`;
 }
 function historySession(s,exerciseID=null,deleted=false){return `<article class="history-session" id="history-${esc(s.id)}"><div class="row"><h2>${esc(s.name)}</h2><span class="muted">${date(s.started)}</span></div><p class="footnote">${new Date(s.started).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'})} · 共 ${s.movements.reduce((n,m)=>n+m.sets.length,0)} 组</p>${s.movements.filter(m=>m.sets.length&&(!exerciseID||m.exercise.id===exerciseID)).map(m=>`<div class="history-movement"><h3>${esc(identityConflict(db(),m.exercise.id)?m.exercise.name:exerciseName(m.exercise.id,m.exercise.name))}${m.skipped?' · 跳过':''}</h3>${setCounts(m.sets)}${m.sets.length?m.sets.map((x,i)=>`<${deleted?'div':'button'} class="set-row" ${deleted?'':`data-action="history-edit" data-session="${esc(s.id)}" data-movement="${esc(m.id)}" data-id="${esc(x.id)}"`}><span class="set-number">${String(i+1).padStart(2,'0')}</span><b>${x.load?esc(bodyUI.setText(x,m.exercise.unit)):fmt(x.weight)+' <small>'+esc(m.exercise.unit)+'</small>'}${setDetails(x)}</b><span>× ${x.reps} 次</span>${deleted?'':'<span class="edit-label">修改</span>'}</${deleted?'div':'button'}>`).join(''):'<p class="muted">未记录组数</p>'}</div>`).join('')}${s.note?`<p class="history-note">${esc(s.note)}</p>`:''}<div class="history-actions">${deleted?`<button class="outline wide" data-action="history-restore" data-session="${esc(s.id)}">恢复这次训练</button>`:exerciseID?`<button class="text-button" data-action="history-session-open" data-session="${esc(s.id)}">查看整次训练 / 删除记录</button>`:`<button class="danger" data-action="history-delete" data-session="${esc(s.id)}">删除这次训练</button>`}</div></article>`;}
 function deleteHistoryDialog(id){

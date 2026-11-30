@@ -1,4 +1,4 @@
-import {setTypeOf} from './performance.js?v=2.2.0';
+import {setTypeOf} from './performance.js?v=2.2.1';
 
 // Pure contracts shared by data, UI and report. No storage or name inference.
 export const LOAD_MODES=['external','assisted','unknown','bodyweight_plus_extra'];

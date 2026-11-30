@@ -1,4 +1,4 @@
-import {dayKey,planFixedExercises,planOptionalExercises} from './data.js?v=2.2.0';
+import {dayKey,planFixedExercises,planOptionalExercises} from './data.js?v=2.2.1';
 
 export const AI_DAY_KEY='rainlift.ai.day.v1';
 
@@ -6,9 +6,16 @@ const cleanText=(value,max)=>typeof value==='string'?value.replace(/[\r\n\t]+/g,
 const validSets=value=>Number.isInteger(value)&&value>=1&&value<=99;
 const validReps=value=>Array.isArray(value)&&value.length===3&&new Set(value).size===3&&value.every(reps=>Number.isInteger(reps)&&reps>=1&&reps<=999);
 const validWeight=value=>typeof value==='number'&&Number.isFinite(value)&&value>=0&&value<=10000;
-const baseRow=e=>({id:e.id,name:e.name,unit:e.unit,fixed:!e.optional,sets:e.target,reps:[...e.reps],weight:e.weight,why:e.optional?'':'按计划保留',include:true});
+const baseRow=(e,suggestion)=>({id:e.id,name:e.name,unit:e.unit,fixed:!e.optional,sets:suggestion?.sets??e.target,reps:[...e.reps],weight:suggestion?.weight??e.weight,why:e.optional?'':cleanText(suggestion?.basis,40)||'按计划保留',include:true});
+function balancedWeight(value,suggestion){
+ if(!suggestion||suggestion.baseWeight==null)return value;
+ const step=Number.isFinite(suggestion.step)?suggestion.step:null;
+ const low=step?Math.max(0,suggestion.weight-step):Math.max(0,suggestion.weight*0.85);
+ const high=step?Math.min(10000,suggestion.weight+step):Math.min(10000,suggestion.weight*1.15);
+ return value<low||value>high?suggestion.weight:value;
+}
 
-export function parseDayRecommendation(text,plan,{now=Date.now()}={}){
+export function parseDayRecommendation(text,plan,{now=Date.now(),evidence={}}={}){
  if(!plan)throw Error('找不到这个计划。');
  const fixed=planFixedExercises(plan),optional=planOptionalExercises(plan);
  if(!fixed.length&&!optional.length)throw Error('这个计划还没有动作。');
@@ -26,14 +33,19 @@ export function parseDayRecommendation(text,plan,{now=Date.now()}={}){
   seen.add(id);given.set(id,item);
  }
  const rows=[...fixed.map(e=>[e,true]),...optional.map(e=>[e,false])].map(([e,isFixed])=>{
-  const item=given.get(e.id);
+  const item=given.get(e.id),suggestion=evidence?.[e.id]?.suggest;
   if(!item&&!isFixed)return null;
+  const askedSets=validSets(item?.sets)?item.sets:null,askedWeight=validWeight(item?.weight)?item.weight:null;
+  let sets=askedSets??suggestion?.sets??e.target,setsAdjusted=false;
+  if(suggestion&&askedSets!=null&&(askedSets<suggestion.sets-1||askedSets>suggestion.sets+1)){sets=suggestion.sets;setsAdjusted=true;}
+  if(sets>12){sets=suggestion?.sets??Math.min(e.target,12);setsAdjusted=true;}
+  const weight=balancedWeight(askedWeight??suggestion?.weight??e.weight,suggestion),weightAdjusted=askedWeight!=null&&weight!==askedWeight;
   return {
    id:e.id,name:e.name,unit:e.unit,fixed:isFixed,
-   sets:validSets(item?.sets)?item.sets:e.target,
+   sets,
    reps:validReps(item?.reps)?[...item.reps]:[...e.reps],
-   weight:validWeight(item?.weight)?item.weight:e.weight,
-   why:cleanText(item?.why,40)||(isFixed?'按计划保留':''),include:true
+   weight,
+   why:(setsAdjusted||weightAdjusted?cleanText(suggestion?.basis,40):'')||cleanText(item?.why,40)||(isFixed?(cleanText(suggestion?.basis,40)||'按计划保留'):''),include:true
   };
  }).filter(Boolean);
  if(!rows.length)throw Error('AI 没有给出可用的动作，请重试。');

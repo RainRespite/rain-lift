@@ -1,6 +1,7 @@
-import {AI_KEY_MAX,AI_MODELS,clearAISettings,maskKey,readAIChat,readAISettings,streamChat,testConnection,writeAIChat,writeAISettings} from './ai-client.js?v=2.2.0';
-import {ANALYZE_REQUEST,buildReportForAI,compactContext,dayPlanPayload,messagesForAI,messagesForDayPlan} from './ai-context.js?v=2.2.0';
-import {clearDayDraft,dayApplyPayload,parseDayRecommendation,readDayDraft,toggleDayExercise,updateDayExercise,writeDayDraft} from './ai-day.js?v=2.2.0';
+import {AI_KEY_MAX,AI_MODELS,clearAISettings,maskKey,readAIChat,readAISettings,streamChat,testConnection,writeAIChat,writeAISettings} from './ai-client.js?v=2.2.1';
+import {ANALYZE_REQUEST,buildReportForAI,compactContext,dayPlanPayload,messagesForAI,messagesForDayPlan} from './ai-context.js?v=2.2.1';
+import {clearDayDraft,dayApplyPayload,parseDayRecommendation,readDayDraft,toggleDayExercise,updateDayExercise,writeDayDraft} from './ai-day.js?v=2.2.1';
+import {buildDayEvidence} from './ai-plan.js?v=2.2.1';
 
 // The AI tab is read-only: it never writes training, health, metadata or plans.
 // The report is generated locally and only leaves the device after an explicit send.
@@ -26,7 +27,7 @@ export function createAIUI({storage,training,trainingError=()=>null,reportInputs
   const disabled=offline||!!streaming||testing||!!info?.error;
   const count=chat.filter(item=>item.role==='user').length;
   return `<p class="eyebrow">本机报告 · 只读分析</p><h1>AI 助手</h1>
-   <p class="muted">用你自己的阿里云百炼 API Key，让千问解读训练报告并回答追问。今日推荐请到「训练 → 今日训练」生成；AI 不会自动改固定计划。</p>
+   <p class="muted">用你自己的阿里云百炼 API Key，让千问解读训练报告并回答问题。今日推荐请到「训练 → 今日训练」生成；AI 不会自动改固定计划。</p>
    ${offline?'<aside class="warning"><b>AI 需要联网</b><p>离线时训练记录、历史和报告仍然可用；联网后再生成或提问。</p></aside>':''}
    ${connectCard(current,model)}
    ${current?toolbarCard(info,disabled):''}
@@ -54,7 +55,7 @@ export function createAIUI({storage,training,trainingError=()=>null,reportInputs
  function toolbarCard(info,disabled){
   if(info?.error)return `<section class="settings-card"><h2>分析</h2><aside class="warning">${esc(info.error)}</aside><p class="footnote">请先在「健康与 AI」里检查训练、健康或动作类型数据，再回来生成。</p></section>`;
   return `<section class="settings-card"><h2>分析</h2>
-   <p>当前精简报告约 ${info.charCount} 字${info.truncated?'（超出长度，已截断）':''}。每次生成或追问都会重新发送这份报告。</p>
+   <p>当前精简报告约 ${info.charCount} 字${info.truncated?'（超出长度，已截断）':''}。每次生成或提问都会重新发送这份报告。</p>
    <button class="primary wide" data-action="ai-analyze" ${disabled?'disabled':''}>生成解读</button>
    <button class="outline wide" data-action="ai-day-open">去今日训练生成推荐</button>
    <button class="outline wide" data-action="ai-preview">查看将发送的内容</button>
@@ -66,18 +67,18 @@ export function createAIUI({storage,training,trainingError=()=>null,reportInputs
   return `<section class="ai-chat-card">
    <div class="row section-heading"><h2>对话 <span class="count">${count}</span></h2>${chat.length?'<button class="text-button" data-action="ai-clear">清空对话</button>':''}</div>
    ${errorText?`<aside class="warning">${esc(errorText)}${lastRun?'<button class="text-button" data-action="ai-retry">重试上一条</button>':''}</aside>`:''}
-   <div class="ai-messages" aria-live="polite">${chat.map(bubble).join('')}${streaming?`<article class="ai-message assistant"><span class="ai-role">AI</span><p id="ai-live" class="ai-text">${esc(streaming.text||'正在思考…')}</p><button class="text-button" data-action="ai-stop">停止生成</button></article>`:''}</div>
+   <div class="ai-messages" aria-live="polite">${chat.map((item,index)=>bubble(item,index)).join('')}${streaming?`<article class="ai-message assistant"><span class="ai-role">AI</span><p id="ai-live" class="ai-text">${esc(streaming.text||'正在思考…')}</p><button class="text-button" data-action="ai-stop">停止生成</button></article>`:''}</div>
    ${!chat.length&&!streaming?'<p class="muted">先点「生成解读」，或在下面直接提问。例如：最近一个月哪些动作在进步？</p>':''}
-   <label for="ai-question" class="note-label">追问 <span>最多 2000 字</span></label>
+   <label for="ai-question" class="note-label">提问 <span>最多 2000 字</span></label>
    <textarea id="ai-question" rows="3" maxlength="2000" placeholder="例如：下次胸训要不要加重量？"></textarea>
    <button class="primary wide" data-action="ai-send" ${disabled?'disabled':''}>发送问题</button>
-   <p class="footnote">回答由千问生成，可能不准确；请以实际记录为准，不作为医疗意见。对话只保存在本机。</p>
+   <p class="footnote">回答由千问生成，可能不准确；请以实际记录为准，不作为医疗意见。每次提问只保留当前这一问一答，可在回答下删除。</p>
   </section>`;
  }
 
- function bubble(item){
+ function bubble(item,index){
   const who=item.role==='user'?'你':'AI';
-  return `<article class="ai-message ${item.role==='user'?'user':'assistant'}"><span class="ai-role">${who}</span><p class="ai-text">${esc(item.content)}</p></article>`;
+  return `<article class="ai-message ${item.role==='user'?'user':'assistant'}"><span class="ai-role">${who}</span><p class="ai-text">${esc(item.content)}</p><button class="text-button" data-action="ai-msg-delete" data-index="${index}">删除这一问一答</button></article>`;
  }
 
  function live(){
@@ -136,7 +137,7 @@ export function createAIUI({storage,training,trainingError=()=>null,reportInputs
   const info=context();
   if(info.error){errorText=info.error;render();return;}
   const shown=info.text+(preview?`\n\n---\n${preview}`:'');
-  showDialog(scope==='day'?'启用 AI 今日推荐':'启用 AI 分析',`<p>发送时，这台设备会把下面这份精简训练报告${label?`和${esc(label)}`:''}发送到阿里云百炼（模型 ${esc(current.model)}）。训练和健康原始记录仍在本机，不会自动上传其他内容。</p><p class="footnote">每次生成或追问都会重新发送这些上下文。可以先看内容再决定。</p><textarea id="ai-consent-preview" readonly rows="8" aria-label="将发送的内容">${esc(shown)}</textarea><label class="check-label"><input type="checkbox" name="consent">我已了解并同意发送上述内容</label><button type="button" class="outline wide" data-modal="cancel">取消</button>`,fd=>{
+  showDialog(scope==='day'?'启用 AI 今日推荐':'启用 AI 分析',`<p>发送时，这台设备会把下面这份精简训练报告${label?`和${esc(label)}`:''}发送到阿里云百炼（模型 ${esc(current.model)}）。训练和健康原始记录仍在本机，不会自动上传其他内容。</p><p class="footnote">每次生成或提问都会重新发送这些上下文。可以先看内容再决定。</p><textarea id="ai-consent-preview" readonly rows="8" aria-label="将发送的内容">${esc(shown)}</textarea><label class="check-label"><input type="checkbox" name="consent">我已了解并同意发送上述内容</label><button type="button" class="outline wide" data-modal="cancel">取消</button>`,fd=>{
    if(!fd.has('consent')){toast('请先勾选同意');return;}
    try{writeAISettings(storage,{...current,[scope==='day'?'dayConsentAt':'consentAt']:new Date().toISOString()});}
    catch(error){toast('无法保存：'+error.message);return;}
@@ -161,7 +162,7 @@ export function createAIUI({storage,training,trainingError=()=>null,reportInputs
  async function start(current,info,question,kind){
   if(streaming)return;
   errorText='';lastRun=null;
-  chat.push({role:'user',content:question,at:Date.now(),kind});
+  chat=[{role:'user',content:question,at:Date.now(),kind}];
   writeAIChat(storage,chat);
   streaming={text:'',controller:new AbortController()};
   render();
@@ -169,7 +170,7 @@ export function createAIUI({storage,training,trainingError=()=>null,reportInputs
    const result=await streamChat({
     apiKey:current.apiKey,model:current.model,
     messages:messagesForAI({context:info.text,history:chat.slice(0,-1),question}),
-    signal:streaming.controller.signal,
+    signal:streaming.controller.signal,maxTokens:600,
     onDelta:delta=>{if(!streaming)return;streaming.text+=delta;live();}
    });
    chat.push({role:'assistant',content:result.text,at:Date.now(),kind});
@@ -229,18 +230,21 @@ export function createAIUI({storage,training,trainingError=()=>null,reportInputs
   if(!online()){toast('AI 需要联网');return;}
   const info=context();
   if(info.error){dayError=info.error;render();return;}
-  ensureConsent(current,()=>startDay(plan,current,info),{label:'当前计划的动作清单（动作、组数、次数、重量）',preview:`<plan>\n${JSON.stringify(dayPlanPayload(plan))}\n</plan>`,scope:'day'});
+  let evidence={};
+  try{evidence=buildDayEvidence(training(),plan,{metadata:reportInputs()?.metadata??null});}
+  catch(error){dayError=error.message||'无法读取最近表现';render();return;}
+  ensureConsent(current,()=>startDay(plan,current,info,evidence),{label:'当前计划的动作清单（动作、组数、次数、重量）与最近表现证据',preview:`<plan>\n${JSON.stringify(dayPlanPayload(plan))}\n</plan>\n\n<evidence>\n${JSON.stringify(evidence)}\n</evidence>`,scope:'day'});
  }
 
- async function startDay(plan,current,info){
+ async function startDay(plan,current,info,evidence){
   if(dayRun)return;
   dayError='';
   const controller=new AbortController();
   dayRun={planID:plan.id,controller};
   render();
   try{
-   const result=await streamChat({apiKey:current.apiKey,model:current.model,messages:messagesForDayPlan({context:info.text,plan}),signal:controller.signal,maxTokens:1200,timeoutMs:120000});
-   const draft=parseDayRecommendation(result.text,plan);
+   const result=await streamChat({apiKey:current.apiKey,model:current.model,messages:messagesForDayPlan({context:info.text,plan,evidence}),signal:controller.signal,maxTokens:1200,timeoutMs:120000});
+   const draft=parseDayRecommendation(result.text,plan,{evidence});
    writeDayDraft(storage,draft);
    toast('今日推荐已生成，可调整后采用');
   }catch(error){
@@ -306,6 +310,7 @@ export function createAIUI({storage,training,trainingError=()=>null,reportInputs
   else if(name==='ai-stop')streaming?.controller.abort('user');
   else if(name==='ai-retry')retry();
   else if(name==='ai-clear')confirmAction('清空 AI 对话？','只删除本机的对话记录，不影响训练、健康和计划。','清空对话',()=>{chat=[];writeAIChat(storage,chat);errorText='';lastRun=null;render();});
+  else if(name==='ai-msg-delete'){if(streaming){toast('请先停止生成再删除');return true;}const index=Number(button.dataset.index);if(!Number.isInteger(index)||!chat[index])return true;let start=index;if(chat[start].role==='assistant')while(start>0&&chat[start].role!=='user')start--;let end=start+1;if(chat[start]?.role==='user'&&chat[end]?.role==='assistant')end+=1;chat=chat.filter((_,i)=>i<start||i>=end);try{writeAIChat(storage,chat);}catch(error){toast('删除失败：'+error.message);return true;}errorText='';lastRun=null;render();}
   else if(name==='ai-day-open')openDayPlan();
   else if(name==='ai-day-generate')dayGenerate(plan);
   else if(name==='ai-day-stop')dayRun?.controller.abort('user');

@@ -15,7 +15,7 @@ test('editing a planned exercise directly renames it and keeps its history after
  assert.deepEqual(app.state.history,originalHistory);
  const reloaded=createAppHarness(JSON.parse(app.storage.getItem(KEY)));
  reloaded.action('nav',{view:'history'});
- assert.match(reloaded.html,/<b>龙下胸<\/b>/);
+ assert.match(reloaded.html,/<h3>龙下胸<\/h3>/);
  reloaded.action('history-open',{id});
  assert.match(reloaded.html,/<h1>龙下胸<\/h1>/);
  assert.match(reloaded.html,/32.5/);
@@ -27,7 +27,7 @@ test('legacy same-ID history displays the current name while preserving the stor
  const e=p.exercises[0];start(d,p.id);record(d,d.active.movements[0].id,15,7.5);finish(d);
  e.name='龙侧平举';const app=createAppHarness(d);
  app.action('nav',{view:'history'});
- assert.match(app.html,/<b>龙侧平举<\/b>/);
+ assert.match(app.html,/<h3>龙侧平举<\/h3>/);
  assert.doesNotMatch(app.html,/归属待确认/);
  app.action('history-open',{id:e.id});
  assert.match(app.html,/<h1>龙侧平举<\/h1>/);
@@ -52,7 +52,7 @@ test('renaming a recorded active movement preserves recorded sets and exercise i
  assert.equal(app.state.rest.name,'龙下胸');
  app.action('finish');app.modalAction('confirm');
  app.action('nav',{view:'history'});
- assert.match(app.html,/<b>龙下胸<\/b>/);
+ assert.match(app.html,/<h3>龙下胸<\/h3>/);
 });
 
 test('a saved rename updates current references across plans while a cancelled draft does not',()=>{

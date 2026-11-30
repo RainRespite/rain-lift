@@ -112,6 +112,31 @@ test('clearing the local key also removes the local conversation',()=>{
  assert.doesNotMatch(app.html,/旧问题/);
 });
 
+test('each new question replaces the previous exchange and the answer can be deleted',async()=>{
+ const original=globalThis.fetch,calls=[];
+ globalThis.fetch=async(url,options)=>{calls.push(JSON.parse(options.body));return new Response(sse,{status:200});};
+ try{
+  const storage=new Storage();configured(storage);
+  const app=createAppHarness(fixture(),{storage});
+  app.action('nav',{view:'ai'});
+  app.run("document.querySelector('#ai-question').value='第一个问题'");
+  app.action('ai-send');
+  await settle();
+  assert.equal(JSON.parse(storage.getItem(AI_CHAT_KEY)).length,2);
+  app.run("document.querySelector('#ai-question').value='第二个问题'");
+  app.action('ai-send');
+  await settle();
+  const chat=JSON.parse(storage.getItem(AI_CHAT_KEY));
+  assert.equal(chat.length,2);
+  assert.equal(chat[0].content,'第二个问题');
+  assert.equal(JSON.stringify(calls[1]).includes('第一个问题'),false);
+  assert.match(app.html,/删除这一问一答/);
+  app.action('ai-msg-delete',{index:'0'});
+  assert.equal(storage.getItem(AI_CHAT_KEY),'[]');
+  assert.doesNotMatch(app.html,/第二个问题/);
+ }finally{globalThis.fetch=original;}
+});
+
 test('the AI tab can open a chosen plan day page for today recommendations',()=>{
  const training=initial(),storage=new Storage();configured(storage);
  const app=createAppHarness(training,{storage});
