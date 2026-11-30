@@ -1,0 +1,21 @@
+== Rain Lift v2.2.2 发布核验（2026-11-30）==
+
+本地发布：
+- 分支 main，提交 219e9fa（Release v2.2.2 with training-science daily recommendations）
+- 标签 v2.2.2 已创建（本地）
+- 406 项自动化通过、0 失败（qa/v2.2.2/tests-final.txt）
+- 浏览器核验通过（qa/v2.2.2/browser.txt），3 张截图、0 个运行时异常
+
+远端与线上基线（推送前核对）：
+- origin/main = aef10d7（v2.2.1 记录）；本地领先 1 个提交（219e9fa）
+- 线上 app.js = 2.2.1；training-science.js = 404（v2.2.2 未部署）
+- 远端仍无 v2.x 标签（v2.2.0/2.2.1/2.2.2 均在本地）
+
+推送尝试：
+- git push origin main → fatal: could not read Username for 'https://github.com'
+- 本机仍无 GitHub 凭据；上一版由用户在 GitHub Desktop 推送
+
+待办：
+1. GitHub Desktop 推送 main（219e9fa）与标签 v2.2.2（标签可选）；
+2. 推送后核对：app.js 2.2.2、training-science.js 200、sw.js rainlift-shell-v2.2.2、27 个静态文件哈希一致；
+3. 真实百炼 Key 验证规则遵循与回答观感；iPhone 真机与真实健康信号待验收。
