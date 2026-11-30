@@ -1,7 +1,8 @@
-import {AI_KEY_MAX,AI_MODELS,clearAISettings,maskKey,readAIChat,readAISettings,streamChat,testConnection,writeAIChat,writeAISettings} from './ai-client.js?v=2.2.2';
-import {ANALYZE_REQUEST,SCIENCE_REFERENCES,TRAINING_PRINCIPLES,buildReportForAI,compactContext,dayPlanPayload,messagesForAI,messagesForDayPlan} from './ai-context.js?v=2.2.2';
-import {clearDayDraft,dayApplyPayload,parseDayRecommendation,readDayDraft,toggleDayExercise,updateDayExercise,writeDayDraft} from './ai-day.js?v=2.2.2';
-import {buildDayScience} from './training-science.js?v=2.2.2';
+import {AI_KEY_MAX,AI_MODELS,clearAISettings,maskKey,readAIChat,readAISettings,streamChat,testConnection,writeAIChat,writeAISettings} from './ai-client.js?v=2.2.3';
+import {ANALYZE_REQUEST,SCIENCE_REFERENCES,TRAINING_PRINCIPLES,buildReportForAI,dayPlanPayload,messagesForAI,messagesForDayPlan} from './ai-context.js?v=2.2.3';
+import {buildChatBrief,buildDayBrief} from './ai-brief.js?v=2.2.3';
+import {clearDayDraft,dayApplyPayload,parseDayRecommendation,readDayDraft,toggleDayExercise,updateDayExercise,writeDayDraft} from './ai-day.js?v=2.2.3';
+import {buildDayScience} from './training-science.js?v=2.2.3';
 
 // The AI tab is read-only: it never writes training, health, metadata or plans.
 // The report is generated locally and only leaves the device after an explicit send.
@@ -11,15 +12,18 @@ export function createAIUI({storage,training,trainingError=()=>null,reportInputs
  const online=()=>navigator.onLine!==false;
  const settings=()=>readAISettings(storage);
 
- function context(){
+ function buildContext(mode='chat'){
   try{
    const inputs=reportInputs();
    if(inputs?.error)throw Error(inputs.error);
    const loadError=trainingError();
    if(loadError)throw Error(loadError);
-   return compactContext(buildReportForAI(training(),inputs.health,{metadata:inputs.metadata,profile:profile()}));
+   const report=buildReportForAI(training(),inputs.health,{metadata:inputs.metadata,profile:profile()});
+   return mode==='day'?buildDayBrief(report):buildChatBrief(report);
   }catch(error){return {error:'无法生成本机报告：'+error.message};}
  }
+ function context(){return buildContext('chat');}
+ function dayContext(){return buildContext('day');}
 
  function page(){
   const current=settings(),info=current?context():null,offline=!online();
@@ -55,7 +59,7 @@ export function createAIUI({storage,training,trainingError=()=>null,reportInputs
  function toolbarCard(info,disabled){
   if(info?.error)return `<section class="settings-card"><h2>分析</h2><aside class="warning">${esc(info.error)}</aside><p class="footnote">请先在「健康与 AI」里检查训练、健康或动作类型数据，再回来生成。</p></section>`;
   return `<section class="settings-card"><h2>分析</h2>
-   <p>当前精简报告约 ${info.charCount} 字${info.truncated?'（超出长度，已截断）':''}。每次生成或提问都会重新发送这份报告。</p>
+   <p>本次发送约 ${info.charCount} 字（训练简报，上限 4000）${info.truncated?'（已截断）':''}。每次生成或提问都会重发这份简报；完整报告请在「健康与 AI」手动导出。</p>
    <button class="primary wide" data-action="ai-analyze" ${disabled?'disabled':''}>生成解读</button>
    <button class="outline wide" data-action="ai-day-open">去今日训练生成推荐</button>
    <button class="outline wide" data-action="ai-preview">查看将发送的内容</button>
@@ -126,18 +130,18 @@ export function createAIUI({storage,training,trainingError=()=>null,reportInputs
  function preview(){
   const info=context();
   if(info.error){errorText=info.error;render();return;}
-  showDialog('将发送的内容',`<p class="footnote">约 ${info.charCount} 字${info.truncated?'（超出长度，已截断）':''}。只发送这份本机生成的报告，不发送健康原始记录、训练备注或 Key。</p><textarea id="ai-preview-text" readonly rows="14" aria-label="将发送的报告">${esc(info.text)}</textarea><button type="button" class="outline wide" data-modal="copy">复制全文</button>`,null,{
+  showDialog('将发送的内容（训练简报）',`<p class="footnote">约 ${info.charCount} 字${info.truncated?'（已截断）':''}。只发送这份本机生成的简报；完整报告不会随提问发送，不含健康原始记录、训练备注或 Key。</p><textarea id="ai-preview-text" readonly rows="14" aria-label="将发送的训练简报">${esc(info.text)}</textarea><button type="button" class="outline wide" data-modal="copy">复制全文</button>`,null,{
    copy:async()=>{try{await navigator.clipboard.writeText(info.text);toast('已复制');}catch{toast('无法自动复制，请长按文本选择');}}
   });
  }
 
- function ensureConsent(current,next,{label='',preview='',scope='chat'}={}){
+ function ensureConsent(current,next,{label='',preview='',scope='chat',info:provided=null}={}){
   const granted=scope==='day'?current.dayConsentAt:current.consentAt;
   if(granted)return next();
-  const info=context();
+  const info=provided??context();
   if(info.error){errorText=info.error;render();return;}
   const shown=info.text+(preview?`\n\n---\n${preview}`:'');
-  showDialog(scope==='day'?'启用 AI 今日推荐':'启用 AI 分析',`<p>发送时，这台设备会把下面这份精简训练报告${label?`和${esc(label)}`:''}发送到阿里云百炼（模型 ${esc(current.model)}）。训练和健康原始记录仍在本机，不会自动上传其他内容。</p><p class="footnote">每次生成或提问都会重新发送这些上下文。可以先看内容再决定。</p><textarea id="ai-consent-preview" readonly rows="8" aria-label="将发送的内容">${esc(shown)}</textarea><label class="check-label"><input type="checkbox" name="consent">我已了解并同意发送上述内容</label><button type="button" class="outline wide" data-modal="cancel">取消</button>`,fd=>{
+  showDialog(scope==='day'?'启用 AI 今日推荐':'启用 AI 分析',`<p>发送时，这台设备会把下面这份训练简报${label?`和${esc(label)}`:''}发送到阿里云百炼（模型 ${esc(current.model)}）。训练和健康原始记录仍在本机，不会自动上传其他内容。</p><p class="footnote">每次生成或提问都会重新发送这些上下文。可以先看内容再决定。</p><textarea id="ai-consent-preview" readonly rows="8" aria-label="将发送的内容">${esc(shown)}</textarea><label class="check-label"><input type="checkbox" name="consent">我已了解并同意发送上述内容</label><button type="button" class="outline wide" data-modal="cancel">取消</button>`,fd=>{
    if(!fd.has('consent')){toast('请先勾选同意');return;}
    try{writeAISettings(storage,{...current,[scope==='day'?'dayConsentAt':'consentAt']:new Date().toISOString()});}
    catch(error){toast('无法保存：'+error.message);return;}
@@ -210,6 +214,11 @@ export function createAIUI({storage,training,trainingError=()=>null,reportInputs
  function rulesFor(science){
   return science?{volume:science.groups,readiness:{status:science.readiness.status,reasons:science.readiness.reasons},ungroupedSets:science.volume.ungroupedSets,notes:science.notes}:null;
  }
+ function evidenceForAI(science){
+  const result={};
+  for(const [id,item] of Object.entries(science?.evidence??{}))result[id]={recent:(item.recent??[]).slice(0,2).map(row=>({...row,sets:(row.sets??[]).slice(0,4)})),suggest:item.suggest};
+  return result;
+ }
  function dayCard(plan){
   const current=settings(),draft=readDayDraft(storage,plan),running=dayRun?.planID===plan.id,science=scienceFor(plan);
   const optionalCount=(plan?.exercises??[]).filter(exercise=>exercise.optional).length;
@@ -244,12 +253,12 @@ export function createAIUI({storage,training,trainingError=()=>null,reportInputs
   const current=settings();
   if(!current){toast('请先在 AI 页保存 API Key');return;}
   if(!online()){toast('AI 需要联网');return;}
-  const info=context();
+  const info=dayContext();
   if(info.error){dayError=info.error;render();return;}
   let science=null;
   try{const inputs=reportInputs();science=buildDayScience(training(),plan,{health:inputs?.health??null,metadata:inputs?.metadata??null});}
   catch(error){dayError=error.message||'无法读取最近表现';render();return;}
-  ensureConsent(current,()=>startDay(plan,current,info,science),{label:'当前计划的动作清单（动作、组数、次数、重量）、最近表现与周容量规则',preview:`<plan>\n${JSON.stringify(dayPlanPayload(plan))}\n</plan>\n\n<evidence>\n${JSON.stringify(science.evidence)}\n</evidence>\n\n<rules>\n${JSON.stringify(rulesFor(science))}\n</rules>`,scope:'day'});
+  ensureConsent(current,()=>startDay(plan,current,info,science),{label:'当前计划的动作清单（动作、组数、次数、重量）、最近表现与周容量规则',preview:`<plan>\n${JSON.stringify(dayPlanPayload(plan))}\n</plan>\n\n<evidence>\n${JSON.stringify(evidenceForAI(science))}\n</evidence>\n\n<rules>\n${JSON.stringify(rulesFor(science))}\n</rules>`,scope:'day',info});
  }
 
  async function startDay(plan,current,info,science){
@@ -259,7 +268,7 @@ export function createAIUI({storage,training,trainingError=()=>null,reportInputs
   dayRun={planID:plan.id,controller};
   render();
   try{
-   const result=await streamChat({apiKey:current.apiKey,model:current.model,messages:messagesForDayPlan({context:info.text,plan,evidence:science.evidence,rules:rulesFor(science)}),signal:controller.signal,maxTokens:1200,timeoutMs:120000});
+   const result=await streamChat({apiKey:current.apiKey,model:current.model,messages:messagesForDayPlan({context:info.text,plan,evidence:evidenceForAI(science),rules:rulesFor(science)}),signal:controller.signal,maxTokens:1200,timeoutMs:120000});
    const draft=parseDayRecommendation(result.text,plan,{science});
    writeDayDraft(storage,draft);
    toast('今日推荐已生成，可调整后采用');

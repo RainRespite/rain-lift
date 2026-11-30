@@ -1,0 +1,52 @@
+== Rain Lift v2.2.3 界面核验（iPhone 390×844 视口，Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36 headless）==
+入口：http://127.0.0.1:8769/dist/index.html（直接服务仓库根目录；预置一条 40kg×12/12/12 历史与假 AI 响应）
+
+[1] 历史页只保留按训练分组
+点击「历史」
+包含“按动作”：false
+包含“按训练”：true
+默认显示训练卡片：true
+screenshot → qa/v2.2.3/browser/01-history.png
+
+[2] AI 对话：新提问替换上一问一答，可删除
+点击「AI」
+发送字数提示：本次发送约 237 字（训练简报，上限 4000）。每次生成或提问都会重发这份简报；完整报告请在「健康与 AI」手动导出。
+点击「发送问题」
+点击「发送问题」
+对话条数：2
+仅保留第二轮：true
+对话请求数：2
+系统提示含 200 字：true
+对话 max_tokens：600,600
+对话请求总字符：778
+对话载荷含训练简报：true
+对话载荷含完整报告标记：false
+screenshot → qa/v2.2.3/browser/02-chat-pruned.png
+点击「删除这一问一答」
+删除后对话条数：0
+
+[3] 今日推荐使用历史证据与训练科学规则，并把离谱数值拉回
+点击「训练」
+点击「今日训练」
+点击「AI 生成今日推荐」
+推荐摘要：证据推荐
+组数：3（证据应为 3）
+重量：42.5（证据 40×12，上限 42.5）
+请求包含 evidence：true
+请求包含 suggest：true
+请求包含 rules：true
+规则含周容量：true
+系统提示含 10–20 组：true
+推荐请求总字符：2156
+推荐载荷含精简背景：true
+页面显示推荐：true
+依据卡片存在：true
+周容量文本：近 7 天：胸 3/20 · 恢复：数据不足
+恢复文本：恢复：数据不足
+screenshot → qa/v2.2.3/browser/03-day-science.png
+
+[4] 控制台与请求
+假 AI 请求总数：3
+Runtime 异常事件：0
+横向溢出：false
+当前版本文本：当前版本：2.2.3

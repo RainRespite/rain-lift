@@ -1,5 +1,5 @@
-import {dayKey,planFixedExercises,planOptionalExercises} from './data.js?v=2.2.2';
-import {applyDayScience} from './training-science.js?v=2.2.2';
+import {dayKey,planFixedExercises,planOptionalExercises} from './data.js?v=2.2.3';
+import {applyDayScience} from './training-science.js?v=2.2.3';
 
 export const AI_DAY_KEY='rainlift.ai.day.v1';
 

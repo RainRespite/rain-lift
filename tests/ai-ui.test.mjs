@@ -51,7 +51,7 @@ test('the first analysis asks for explicit consent with a preview and sends noth
   app.action('nav',{view:'ai'});
   app.action('ai-analyze');
   assert.match(app.modalHtml,/启用 AI 分析/);
-  assert.match(app.modalHtml,/精简训练报告/);
+  assert.match(app.modalHtml,/训练简报/);
   assert.match(app.modalHtml,/卧推/);
   assert.equal(calls.length,0);
   app.modalAction('cancel');
