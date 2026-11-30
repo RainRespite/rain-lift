@@ -1,0 +1,21 @@
+== Rain Lift v2.2.4 发布核验（2026-11-30）==
+
+本地发布：
+- 分支 main，提交 188ee5d（Release v2.2.4 with data-only AI briefs）
+- 标签 v2.2.4 已创建（本地）
+- 410 项自动化通过、0 失败（qa/v2.2.4/tests-final.txt）
+- 浏览器核验通过（qa/v2.2.4/browser.txt），3 张截图、0 个运行时异常
+
+远端与线上基线（推送前核对）：
+- origin/main = 070c380（v2.2.3 记录）；本地领先 1 个提交（188ee5d）
+- 线上 app.js = 2.2.3（v2.2.3 已由用户推送）
+- 远端仍无 v2.x 标签
+
+推送尝试：
+- git push origin main → fatal: could not read Username for 'https://github.com'
+- 本机仍无 GitHub 凭据
+
+待办：
+1. GitHub Desktop 推送 main（188ee5d）与标签 v2.2.4（标签可选）；
+2. 推送后核对：app.js 2.2.4、sw.js rainlift-shell-v2.2.4、28 个静态文件哈希一致、载荷无免责废话；
+3. 真实百炼 Key 检查数据简报观感；iPhone 真机待验收。
