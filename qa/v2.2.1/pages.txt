@@ -1,0 +1,23 @@
+== Rain Lift v2.2.1 发布核验（2026-11-30）==
+
+本地发布：
+- 分支 main，提交 520343e（Release v2.2.1 with evidence-based AI plan and concise chat）
+- 标签 v2.2.1 已创建
+- 397 项自动化通过、0 失败（qa/v2.2.1/tests-final.txt）
+- 浏览器核验通过（qa/v2.2.1/browser.txt），3 张截图、0 个运行时异常
+
+推送尝试与结果：
+- git push origin main → fatal: could not read Username for 'https://github.com'
+- git push origin v2.2.1 → 同样失败
+- 本机仍无 GitHub 凭据；此前 v2.2.0 是由用户在 GitHub Desktop 推送的
+- 远端 main 仍为 13f02d9，pending：b5f509c（v2.2.0 Pages 记录）、6b7b8c1（Worker 记录）、520343e（v2.2.1）
+
+线上基线（推送前核对）：
+- https://rainrespite.github.io/rain-lift/ 仍为 v2.2.0
+- ai-plan.js 预期 404（v2.2.1 未部署）
+- health-sync.js 200（v2.2.0 的 Worker 同步保持可用）
+
+待办：
+1. 在 GitHub Desktop 推送 main（含 v2.2.0 记录与 v2.2.1 提交）与标签 v2.2.1；
+2. 推送后核对：app.js 版本 2.2.1、ai-plan.js 200、sw.js 为 rainlift-shell-v2.2.1、26 个静态文件哈希一致；
+3. 用真实百炼 Key 检查回答长度观感与推荐结果；iPhone 真机验收。
