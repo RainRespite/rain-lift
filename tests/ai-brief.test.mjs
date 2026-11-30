@@ -26,13 +26,17 @@ function bigTraining(){
 
 test('the chat brief caps the payload, lists only recent top actions and keeps notes out',()=>{
  const training=bigTraining(),report=buildReportForAI(training,health,{now:NOW});
- const brief=buildChatBrief(report);
+ const brief=buildChatBrief(report,{training});
  assert.ok(brief.charCount<=4000);
  assert.equal(brief.truncated,false);
  assert.match(brief.text,/训练数据/);
  assert.match(brief.text,/近 7 天/);
- assert.match(brief.text,/动作01/);
+ assert.match(brief.text,/拉 · 背部与二头 · 动作01/);
  assert.match(brief.text,/动作10/);
+ assert.match(brief.text,/2026-11-29/);
+ assert.match(brief.text,/2026-11-28/);
+ assert.match(brief.text,/2026-11-27/);
+ assert.equal(brief.text.includes('2026-11-26'),false);
  assert.equal(brief.text.includes('动作11'),false);
  assert.equal(brief.text.includes('私人备注不要发送'),false);
  assert.equal(brief.text.includes('第二部分：关键动作表现'),false);
@@ -50,7 +54,7 @@ test('brief health lines use recent averages instead of every date',()=>{
   {type:'sleep',source:'合成 Watch',unit:'min',values:[{date:'2026-11-28',value:420},{date:'2026-11-29',value:400},{date:'2026-11-30',value:380}]},
   {type:'hrv',source:'合成 Watch',unit:'ms',values:[{date:'2026-11-29',value:45},{date:'2026-11-30',value:43}]}
  ]};
- const brief=buildChatBrief(report);
+ const brief=buildChatBrief(report,{training:bigTraining()});
  assert.match(brief.text,/睡眠 6\.7 小时/);
  assert.match(brief.text,/HRV 44 ms/);
  assert.equal(brief.text.includes('不是恢复评分'),false);
@@ -69,7 +73,7 @@ test('the day brief is a few lines and points to plan, evidence and rules',()=>{
 
 test('a tight cap truncates at a line boundary and says so',()=>{
  const report=buildReportForAI(bigTraining(),health,{now:NOW});
- const brief=buildChatBrief(report,{maxChars:400});
+ const brief=buildChatBrief(report,{maxChars:400,training:bigTraining()});
  assert.equal(brief.truncated,true);
  assert.ok(brief.charCount<=400+80);
  assert.match(brief.text,/已截断/);

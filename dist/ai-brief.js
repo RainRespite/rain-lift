@@ -1,7 +1,6 @@
 // Small, purpose-built payloads for AI requests. The full local report is kept
 // for manual export; these briefs cap what is re-sent on every question.
 const LOAD_LABEL = {external: '外部', bodyweight: '自重', assisted: '辅助', unknown: '未确认'};
-const PATTERN = {increasing_recorded_reps: '次数上升', declining_recorded_reps: '次数下降', unchanged_recorded_reps: '次数持平'};
 const dateOf = (instant, timeZone) => {
   const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {timeZone, year: 'numeric', month: '2-digit', day: '2-digit'}).formatToParts(new Date(instant)).map(part => [part.type, part.value]));
   return `${parts.year}-${parts.month}-${parts.day}`;
@@ -21,20 +20,24 @@ function setWeight(set, exercise) {
   return `${number(set.weight)}${exercise.unit}`;
 }
 
+function setTag(set) {
+  const tags = [];
+  if (set.performance?.setType === 'warmup') tags.push('热');
+  if (set.performance?.setType === 'drop') tags.push('递');
+  if (set.performance?.toFailure) tags.push('力');
+  return tags.length ? `（${tags.join('+')}）` : '';
+}
+
 function performanceBrief(performance, exercise) {
-  const all = Array.isArray(performance?.sets) ? performance.sets : [];
-  const working = all.filter(set => !set.performance?.setType || set.performance.setType === 'normal');
-  const list = (working.length ? working : all).slice(0, 4);
-  if (!list.length) return '无有效组';
+  const sets = Array.isArray(performance?.sets) ? performance.sets : [];
+  if (!sets.length) return '无有效组';
   const groups = new Map();
-  for (const set of list) {
+  for (const set of sets) {
     const weight = setWeight(set, exercise);
     if (!groups.has(weight)) groups.set(weight, []);
-    groups.get(weight).push(set.reps);
+    groups.get(weight).push(set.reps + setTag(set));
   }
-  const text = [...groups].map(([weight, reps]) => `${weight}×${reps.join('/')}`).join('、');
-  const extra = performance.recordedSetCount - list.length;
-  return text + (extra > 0 ? `…另${extra}组` : '');
+  return [...groups].map(([weight, reps]) => `${weight}×${reps.join('/')}`).join('、');
 }
 
 function healthBrief(health) {
@@ -63,20 +66,28 @@ function cap(lines, maxChars, cutNote) {
   return {text: cut, charCount: cut.length, truncated: true};
 }
 
-export function buildChatBrief(report, {maxChars = 4000} = {}) {
-  const timeZone = report.period.timeZone, training = report.training;
+export function buildChatBrief(report, {maxChars = 4000, training = null} = {}) {
+  const timeZone = report.period.timeZone, data = report.training;
+  const sessionNames = new Map((training?.history ?? []).map(session => [session.id, session.name]));
   const lines = [
     '训练数据',
-    `期间 ${report.period.firstDate} 至 ${report.period.lastDate}（${timeZone}）；历史 ${training.completedSessionCount} 次 / ${training.recordedSetCount} 组；近 7 天 ${training.recent7.completedSessionCount} 次 / ${training.recent7.recordedSetCount} 组；近 30 天 ${training.recent30.completedSessionCount} 次 / ${training.recent30.recordedSetCount} 组。`,
-    '近期动作（30 天）：'
+    `期间 ${report.period.firstDate} 至 ${report.period.lastDate}（${timeZone}）；历史 ${data.completedSessionCount} 次 / ${data.recordedSetCount} 组；近 7 天 ${data.recent7.completedSessionCount} 次 / ${data.recent7.recordedSetCount} 组；近 30 天 ${data.recent30.completedSessionCount} 次 / ${data.recent30.recordedSetCount} 组。`,
+    '近期动作（30 天，最近三次）：'
   ];
-  const exercises = (training.exercises ?? [])
+  const exercises = (data.exercises ?? [])
     .filter(exercise => exercise.latest && exercise.historySummary?.recent30Count > 0)
     .sort((a, b) => String(b.latest.startedAt).localeCompare(String(a.latest.startedAt)));
   const top = exercises.slice(0, 10);
   for (const exercise of top) {
-    const pattern = PATTERN[exercise.workingSetComparison?.recentPattern?.observation] ?? '';
-    lines.push(`- ${exercise.displayName}［${loadLabel(exercise)}］${dateOf(exercise.latest.startedAt, timeZone)} ${performanceBrief(exercise.latest, exercise)}；近30天 ${exercise.historySummary.recent30Count} 次${pattern ? `；${pattern}` : ''}`);
+    const recent = (exercise.performances ?? []).slice(-3).reverse();
+    const plan = recent.map(row => sessionNames.get(row.sessionID)).find(Boolean) ?? '';
+    lines.push(`- ${plan ? plan + ' · ' : ''}${exercise.displayName}［${loadLabel(exercise)}］`);
+    for (const session of recent) {
+      const date = dateOf(session.sessionStartedAt, timeZone);
+      const sessionPlan = sessionNames.get(session.sessionID) ?? '';
+      const planTag = sessionPlan && sessionPlan !== plan ? `${sessionPlan} · ` : '';
+      lines.push(`  ${(session.sets ?? []).length}组：${performanceBrief(session, exercise)} · ${planTag}${date}`);
+    }
   }
   if (!top.length) lines.push('- 无');
   const health = healthBrief(report.health);
