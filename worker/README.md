@@ -53,6 +53,14 @@ curl -s -X POST https://<worker>.workers.dev/ingest \
 
 成功返回 `{ "ok": true, "storedAt": "...", "bytes": 1234, "records": 42 }`。
 
+## 常见问题
+
+| 现象 | 处理 |
+| --- | --- |
+| 部署提示「You need to register a workers.dev subdomain」 | 在 Cloudflare 控制台 Workers 页面注册一次账号级 workers.dev 子域，或用 API `PUT /accounts/<id>/workers/subdomain` |
+| 刚部署后 HTTPS 报 TLS handshake failure | 新 workers.dev 子域通常需要 2–3 分钟生效，稍后重试 |
+| 浏览器请求报 CORS | 把当前网址加入 `ALLOWED_ORIGINS`（默认只允许 `https://rainrespite.github.io`） |
+
 ## 安全与隐私
 
 - 令牌只放在 Worker Secret 和应用本机存储，不要写进仓库、截图或快捷指令分享链接。

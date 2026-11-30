@@ -9,7 +9,7 @@
 - 快捷指令协议不变：原有导出 JSON 的快捷指令只需把「存储文件」换成「获取 URL 内容」POST 到 `/ingest`；可用 iOS 自动化每天定时、关闭运行前询问。完整步骤见 `docs/health-sync-setup.md` 与 `docs/apple-health-shortcuts.md` 第 8 节。
 - 默认行为不变：未配置时健康页不发起任何网络请求，原有导入/导出、备份、报告与本地存储保持原样；新增独立同步配置键 `rainlift.health.sync.v1`，不进入完整备份。「断开自动同步」只删本机配置。
 - 新增 `health-sync.js` 并纳入离线缓存；版本号、静态资源查询串与 Service Worker 缓存统一为 2.2.0。
-- Pages 已部署 v2.2.0（`main` 至 `13f02d9`，25 个静态文件哈希一致）；本地标签 `v2.2.0`，远端标签待推。iPhone 真机、真实 Worker 与定时自动化仍待用户验收，详见 `qa/v2.2.0/` 与 `docs/v2.2.0-delivery.md`。
+- Pages 已部署 v2.2.0（`main` 至 `13f02d9`，25 个静态文件哈希一致）；用户 Cloudflare Worker 已部署并通过鉴权、上传、读取、CORS 与合成样本端到端核验。本地标签 `v2.2.0`，远端标签待推；真实快捷指令上传、iPhone 真机与定时自动化仍待用户验收，详见 `qa/v2.2.0/` 与 `docs/v2.2.0-delivery.md`。
 
 ## v2.1.0 · 2026-11-29
 
