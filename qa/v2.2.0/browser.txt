@@ -1,0 +1,59 @@
+== Rain Lift v2.2.0 健康自动同步浏览器核验（iPhone 390×844 视口，Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36 headless）==
+入口：http://127.0.0.1:8766/index.html（直接服务 dist/，全新临时 profile；sync.test 请求由页面内假响应拦截）
+点击「设置」
+
+[1] 设置页版本与健康入口
+当前版本：当前版本：2.2.0
+健康入口存在：true
+点击「打开健康与 AI」
+
+[2] 未配置：显示地址/令牌输入，且没有网络请求
+卡片标题：自动同步（可选）
+地址输入存在：true
+令牌输入类型：password
+同步请求计数：0
+同步配置键：(none)
+screenshot → qa/v2.2.0/browser/01-health-unconfigured.png
+
+[3] 无效地址/令牌在本地被拒绝，不发起请求、不写配置
+点击「保存并测试连接」
+toast：同步设置未保存：同步服务地址必须是 HTTPS（本机调试除外）。
+同步请求计数：0
+同步配置键：(none)
+
+[4] 配置有效地址后自动拉取：先预览，确认后才写入本机
+点击「设置」
+点击「打开健康与 AI」
+同步请求计数：1
+请求地址：https://sync.test/health
+弹窗文本：预览健康数据导入 | × | 服务器数据时间：2026/11/30 16:00:00 | 时区：Asia/Shanghai | 新增 1 条 · 重复 0 条 · 保存后 1 条 | 类型：步数 1 条 · 有效睡眠 0 条 · 静息心率 0 条 · HRV（SDNN） 0 条 · 运动时长 0 条 | 来源：浏览器合成 iPhone | 覆盖范围：2026-11-30T07:00:00+08:00 → 2026-11-30T07:30:00+08:00 | 重叠范围 0 处。不同来源保留各自记录；不明确的汇总不会
+确认前本机健康记录：(none)
+screenshot → qa/v2.2.0/browser/02-sync-preview.png
+确认后本机健康记录：1
+上一次同步时间已保存：true
+toast：已保存 1 条，跳过 0 条重复数据
+
+[5] 开启自动导入后，再次打开健康页直接合并、不弹窗
+点击「开启自动导入」
+自动导入状态文本：自动导入
+点击「设置」
+点击「打开健康与 AI」
+弹窗打开：false
+同步请求计数：1
+toast：自动同步已导入 0 条，跳过 1 条重复数据
+本机健康记录（应仍为 1 条，重复被跳过）：1
+screenshot → qa/v2.2.0/browser/03-auto-import.png
+
+[6] 断开只删除同步配置，健康记录保留
+点击「断开自动同步」
+toast：已断开自动同步
+同步配置键：(none)
+本机健康记录仍为：1
+设置卡片回到未配置：true
+screenshot → qa/v2.2.0/browser/04-health-disconnected.png
+
+[7] 控制台与请求汇总
+sync.test 请求总数：1
+Runtime 异常事件：0
+在线状态：true
+横向溢出：false

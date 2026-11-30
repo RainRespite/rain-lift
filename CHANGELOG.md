@@ -2,6 +2,15 @@
 
 各版本的工作、测试证据、发布状态和恢复入口汇总于 [版本工作记录索引](docs/version-work-records.md)。
 
+## v2.2.0 · 2026-11-30
+
+- 健康页新增「自动同步（可选）」：在健康页填自己的 Cloudflare Worker 地址与令牌，应用从 `GET /health` 读取最新一份 `rainlift-health` v1，先预览、确认后写入，或开启自动导入；打开健康页时最多每 10 分钟自动尝试一次，也可手动「立即同步」。
+- 新增单文件 Worker（`worker/worker.js`）：`POST /ingest` 接收快捷指令上传、`GET /health` 供应用读取；Bearer 令牌、Origin 白名单（默认 `https://rainrespite.github.io`）、2 MiB / 10,000 条上限、KV 只存最新一份，不含训练、备注或 AI Key。免费额度足够个人使用。
+- 快捷指令协议不变：原有导出 JSON 的快捷指令只需把「存储文件」换成「获取 URL 内容」POST 到 `/ingest`；可用 iOS 自动化每天定时、关闭运行前询问。完整步骤见 `docs/health-sync-setup.md` 与 `docs/apple-health-shortcuts.md` 第 8 节。
+- 默认行为不变：未配置时健康页不发起任何网络请求，原有导入/导出、备份、报告与本地存储保持原样；新增独立同步配置键 `rainlift.health.sync.v1`，不进入完整备份。「断开自动同步」只删本机配置。
+- 新增 `health-sync.js` 并纳入离线缓存；版本号、静态资源查询串与 Service Worker 缓存统一为 2.2.0。
+- 自动化结果与发布状态见 `qa/v2.2.0/` 与 `docs/v2.2.0-delivery.md`；iPhone 真机、真实 Worker 与定时自动化仍待用户验收。
+
 ## v2.1.0 · 2026-11-29
 
 - 「训练 → 今日训练」新增 AI 今日推荐：AI 只从当前计划的固定和当日选动作中挑选，输出结构化清单（动作、组数、次数、重量、一句理由），不再让用户读长篇建议；生成后可逐项调整组次/重量、取消某个当日选，再「采用为今日计划」。

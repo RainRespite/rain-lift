@@ -1,0 +1,12 @@
+name = "rainlift-health-sync"
+main = "worker.js"
+compatibility_date = "2026-11-30"
+
+# Set the real token with: npx wrangler secret put SYNC_TOKEN
+# Keep it out of this file and out of the repository.
+[vars]
+ALLOWED_ORIGINS = "https://rainrespite.github.io"
+
+[[kv_namespaces]]
+binding = "HEALTH"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"
