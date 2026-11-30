@@ -1,8 +1,8 @@
-import {AI_KEY_MAX,AI_MODELS,clearAISettings,maskKey,readAIChat,readAISettings,streamChat,testConnection,writeAIChat,writeAISettings} from './ai-client.js?v=2.2.3';
-import {ANALYZE_REQUEST,SCIENCE_REFERENCES,TRAINING_PRINCIPLES,buildReportForAI,dayPlanPayload,messagesForAI,messagesForDayPlan} from './ai-context.js?v=2.2.3';
-import {buildChatBrief,buildDayBrief} from './ai-brief.js?v=2.2.3';
-import {clearDayDraft,dayApplyPayload,parseDayRecommendation,readDayDraft,toggleDayExercise,updateDayExercise,writeDayDraft} from './ai-day.js?v=2.2.3';
-import {buildDayScience} from './training-science.js?v=2.2.3';
+import {AI_KEY_MAX,AI_MODELS,clearAISettings,maskKey,readAIChat,readAISettings,streamChat,testConnection,writeAIChat,writeAISettings} from './ai-client.js?v=2.2.4';
+import {ANALYZE_REQUEST,SCIENCE_REFERENCES,TRAINING_PRINCIPLES,buildReportForAI,dayPlanPayload,messagesForAI,messagesForDayPlan} from './ai-context.js?v=2.2.4';
+import {buildChatBrief,buildDayBrief} from './ai-brief.js?v=2.2.4';
+import {clearDayDraft,dayApplyPayload,parseDayRecommendation,readDayDraft,toggleDayExercise,updateDayExercise,writeDayDraft} from './ai-day.js?v=2.2.4';
+import {buildDayScience} from './training-science.js?v=2.2.4';
 
 // The AI tab is read-only: it never writes training, health, metadata or plans.
 // The report is generated locally and only leaves the device after an explicit send.

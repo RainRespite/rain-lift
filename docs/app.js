@@ -1,12 +1,12 @@
-import {KEY,TRAINING_V2_KEY,uid,exercise,initial,validate,parseBackup,identityConflict,identityNames,splitExerciseIdentity,confirmExerciseIdentity,reviseExercise,previous,suggested,start,record,removeSet,finish,deleteHistory,restoreHistory,remaining,findSet,Repository,libraryExercises,putLibraryExercise,usedExerciseGroups,exerciseGroupLabel,normalizeGroupName,syncExerciseGroup,syncExerciseName,dayKey,planFixedExercises,planOptionalExercises,dailyExercises,todayExercises,pickDailyExercises,applyDayPlan,dayOverrides,clearDayOverrides} from './data.js?v=2.2.3';
-import {createHealthUI} from './health-ui.js?v=2.2.3';
-import {createBodyUI,prepareStorage} from './body-ui.js?v=2.2.3';
-import {SET_TYPES,effortLabel,performanceCountText,performanceDetails,setPerformance,setTypeOf,trainingSetCounts} from './performance.js?v=2.2.3';
-import {recordsPanel} from './records-ui.js?v=2.2.3';
-import {DEFAULT_REP_RANGE,LOOKBACK_DAYS,recommendProgression,validateProgression} from './progression.js?v=2.2.3';
-import {createAIUI} from './ai-ui.js?v=2.2.3';
+import {KEY,TRAINING_V2_KEY,uid,exercise,initial,validate,parseBackup,identityConflict,identityNames,splitExerciseIdentity,confirmExerciseIdentity,reviseExercise,previous,suggested,start,record,removeSet,finish,deleteHistory,restoreHistory,remaining,findSet,Repository,libraryExercises,putLibraryExercise,usedExerciseGroups,exerciseGroupLabel,normalizeGroupName,syncExerciseGroup,syncExerciseName,dayKey,planFixedExercises,planOptionalExercises,dailyExercises,todayExercises,pickDailyExercises,applyDayPlan,dayOverrides,clearDayOverrides} from './data.js?v=2.2.4';
+import {createHealthUI} from './health-ui.js?v=2.2.4';
+import {createBodyUI,prepareStorage} from './body-ui.js?v=2.2.4';
+import {SET_TYPES,effortLabel,performanceCountText,performanceDetails,setPerformance,setTypeOf,trainingSetCounts} from './performance.js?v=2.2.4';
+import {recordsPanel} from './records-ui.js?v=2.2.4';
+import {DEFAULT_REP_RANGE,LOOKBACK_DAYS,recommendProgression,validateProgression} from './progression.js?v=2.2.4';
+import {createAIUI} from './ai-ui.js?v=2.2.4';
 
-const APP_VERSION='2.2.3';
+const APP_VERSION='2.2.4';
 const store=prepareStorage(localStorage);
 const isIPhone=/\biPhone\b/.test(navigator.userAgent??'');
 const clockShortcutName='Rain Lift 组间休息';

@@ -1,8 +1,8 @@
 // Conservative, transparent training-volume and readiness rules for the day
 // planner. These are general healthy-adult heuristics, not medical advice.
-import {healthSummary} from './health.js?v=2.2.3';
-import {isWorkingSet} from './performance.js?v=2.2.3';
-import {buildDayEvidence} from './ai-plan.js?v=2.2.3';
+import {healthSummary} from './health.js?v=2.2.4';
+import {isWorkingSet} from './performance.js?v=2.2.4';
+import {buildDayEvidence} from './ai-plan.js?v=2.2.4';
 
 export const VOLUME_LIMITS = {
   胸: {min: 10, max: 20},

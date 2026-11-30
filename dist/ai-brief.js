@@ -1,6 +1,6 @@
 // Small, purpose-built payloads for AI requests. The full local report is kept
 // for manual export; these briefs cap what is re-sent on every question.
-const LOAD_LABEL = {external: '外部负重', bodyweight: '自重', assisted: '辅助', unknown: '负重待确认'};
+const LOAD_LABEL = {external: '外部', bodyweight: '自重', assisted: '辅助', unknown: '未确认'};
 const PATTERN = {increasing_recorded_reps: '次数上升', declining_recorded_reps: '次数下降', unchanged_recorded_reps: '次数持平'};
 const dateOf = (instant, timeZone) => {
   const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {timeZone, year: 'numeric', month: '2-digit', day: '2-digit'}).formatToParts(new Date(instant)).map(part => [part.type, part.value]));
@@ -26,13 +26,19 @@ function performanceBrief(performance, exercise) {
   const working = all.filter(set => !set.performance?.setType || set.performance.setType === 'normal');
   const list = (working.length ? working : all).slice(0, 4);
   if (!list.length) return '无有效组';
-  const text = list.map(set => `${setWeight(set, exercise)}×${set.reps}`).join('/');
+  const groups = new Map();
+  for (const set of list) {
+    const weight = setWeight(set, exercise);
+    if (!groups.has(weight)) groups.set(weight, []);
+    groups.get(weight).push(set.reps);
+  }
+  const text = [...groups].map(([weight, reps]) => `${weight}×${reps.join('/')}`).join('、');
   const extra = performance.recordedSetCount - list.length;
   return text + (extra > 0 ? `…另${extra}组` : '');
 }
 
 function healthBrief(health) {
-  if (!health?.hasUsableData) return '健康：未导入可用数据。';
+  if (!health?.hasUsableData) return '无可用数据';
   const parts = [];
   for (const [type, label] of [['sleep', '睡眠'], ['hrv', 'HRV'], ['resting_heart_rate', '静息心率']]) {
     const groups = (health.trends ?? []).filter(group => group.type === type && group.values.length);
@@ -42,11 +48,9 @@ function healthBrief(health) {
     const values = recent.length ? recent : group.values.slice(-3);
     const avg = values.reduce((sum, row) => sum + row.value, 0) / values.length;
     const shown = type === 'sleep' ? `${(avg / 60).toFixed(1)} 小时` : type === 'hrv' ? `${number(avg)} ms` : `${number(avg)} 次/分`;
-    parts.push(`${label} ${values.length} 日均值 ${shown}［${sourceText(group.source)}］${recent.length ? '' : '（较早）'}`);
+    parts.push(`${label} ${shown}［${sourceText(group.source)}］${recent.length ? '' : '（较早）'}`);
   }
-  if (!parts.length) return '健康：暂无可用指标。';
-  if (health.period.historicalRange) parts.push('健康记录较早，不能代表当前恢复');
-  return `健康：${parts.join('；')}。只作描述，不是恢复评分。`;
+  return parts.length ? parts.join('；') : '无可用指标';
 }
 
 function cap(lines, maxChars, cutNote) {
@@ -62,32 +66,29 @@ function cap(lines, maxChars, cutNote) {
 export function buildChatBrief(report, {maxChars = 4000} = {}) {
   const timeZone = report.period.timeZone, training = report.training;
   const lines = [
-    'Rain Lift 训练简报（精简发送版）',
-    `期间 ${report.period.firstDate} 至 ${report.period.lastDate}（${timeZone}）`,
-    `历史 ${training.completedSessionCount} 次 / ${training.recordedSetCount} 组；近 7 天 ${training.recent7.completedSessionCount} 次 / ${training.recent7.recordedSetCount} 组；近 30 天 ${training.recent30.completedSessionCount} 次 / ${training.recent30.recordedSetCount} 组。`
+    '训练数据',
+    `期间 ${report.period.firstDate} 至 ${report.period.lastDate}（${timeZone}）；历史 ${training.completedSessionCount} 次 / ${training.recordedSetCount} 组；近 7 天 ${training.recent7.completedSessionCount} 次 / ${training.recent7.recordedSetCount} 组；近 30 天 ${training.recent30.completedSessionCount} 次 / ${training.recent30.recordedSetCount} 组。`,
+    '近期动作（30 天）：'
   ];
   const exercises = (training.exercises ?? [])
     .filter(exercise => exercise.latest && exercise.historySummary?.recent30Count > 0)
     .sort((a, b) => String(b.latest.startedAt).localeCompare(String(a.latest.startedAt)));
-  lines.push('近期动作（最近 30 天，按最近日期）：');
   const top = exercises.slice(0, 10);
   for (const exercise of top) {
     const pattern = PATTERN[exercise.workingSetComparison?.recentPattern?.observation] ?? '';
-    lines.push(`- ${exercise.displayName}［${loadLabel(exercise)}］近30天 ${exercise.historySummary.recent30Count} 次；最近 ${dateOf(exercise.latest.startedAt, timeZone)} ${performanceBrief(exercise.latest, exercise)}${pattern ? `；最近三次${pattern}` : ''}`);
+    lines.push(`- ${exercise.displayName}［${loadLabel(exercise)}］${dateOf(exercise.latest.startedAt, timeZone)} ${performanceBrief(exercise.latest, exercise)}；近30天 ${exercise.historySummary.recent30Count} 次${pattern ? `；${pattern}` : ''}`);
   }
-  if (!top.length) lines.push('- 近 30 天没有可列出的动作记录。');
-  if (exercises.length > top.length) lines.push(`另有 ${exercises.length - top.length} 个近期动作未列出。`);
-  lines.push(healthBrief(report.health));
-  lines.push('只依据本简报；未列出的历史不推断，记录中没有就说明缺失；建议不修改计划。');
-  return cap(lines, Math.max(400, maxChars), '（简报已按长度截断，未列出的历史不推断。）');
+  if (!top.length) lines.push('- 无');
+  const health = healthBrief(report.health);
+  if (health !== '无可用数据') lines.push(`健康（近 7 天均值）：${health}`);
+  return cap(lines, Math.max(400, maxChars), '（已截断）');
 }
 
 export function buildDayBrief(report, {maxChars = 1200} = {}) {
   const training = report.training;
   const lines = [
-    'Rain Lift 今日推荐背景（精简）',
-    `历史 ${training.completedSessionCount} 次 / ${training.recordedSetCount} 组；近 7 天 ${training.recent7.completedSessionCount} 次 / ${training.recent7.recordedSetCount} 组；近 30 天 ${training.recent30.completedSessionCount} 次 / ${training.recent30.recordedSetCount} 组。`,
-    '动作、组数、重量与容量以 <plan>/<evidence>/<rules> 为准；本段只提供频率背景。'
+    '训练频率',
+    `历史 ${training.completedSessionCount} 次 / ${training.recordedSetCount} 组；近 7 天 ${training.recent7.completedSessionCount} 次 / ${training.recent7.recordedSetCount} 组；近 30 天 ${training.recent30.completedSessionCount} 次 / ${training.recent30.recordedSetCount} 组。`
   ];
-  return cap(lines, Math.max(400, maxChars), '（背景已截断，以计划与规则为准。）');
+  return cap(lines, Math.max(400, maxChars), '（已截断）');
 }
