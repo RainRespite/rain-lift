@@ -1,5 +1,5 @@
-import {dayKey,planFixedExercises,planOptionalExercises} from './data.js?v=2.2.5';
-import {applyDayScience} from './training-science.js?v=2.2.5';
+import {dayKey,libraryExercises,planFixedExercises,planOptionalExercises} from './data.js?v=2.3.0';
+import {applyDayScience} from './training-science.js?v=2.3.0';
 
 export const AI_DAY_KEY='rainlift.ai.day.v1';
 
@@ -57,10 +57,80 @@ export function parseDayRecommendation(text,plan,{now=Date.now(),evidence={},sci
  return draft;
 }
 
-export function reconcileDayDraft(draft,plan,{now=Date.now()}={}){
+export function parseLibraryRecommendation(text,plan,{group='',candidates=[],evidence={},science=null,count=4,now=Date.now()}={}){
+ if(!plan)throw Error('找不到这个计划。');
+ const pool=(candidates??[]).filter(exercise=>exercise&&typeof exercise.id==='string');
+ if(!pool.length)throw Error('这个主类还没有动作，请先到动作库添加。');
+ const byID=new Map(pool.map(exercise=>[exercise.id,exercise])),
+  fixed=planFixedExercises(plan),optional=planOptionalExercises(plan),
+  fixedIDs=new Set(fixed.map(exercise=>exercise.id)),optionalIDs=new Set(optional.map(exercise=>exercise.id));
+ let raw=String(text??'').trim();
+ const fence=raw.match(/```(?:json)?\s*([\s\S]*?)```/i);
+ if(fence)raw=fence[1].trim();
+ const start=raw.indexOf('{'),end=raw.lastIndexOf('}');
+ if(start<0||end<=start)throw Error('AI 没有返回可识别的 JSON。');
+ let data;try{data=JSON.parse(raw.slice(start,end+1));}catch{throw Error('AI 返回的 JSON 无法解析，请重试。');}
+ const hints=science?.evidence??evidence??{},
+  want=Number.isInteger(count)&&count>=1&&count<=6?count:4;
+ const seen=new Set(),rows=[];let ignored=0;
+ for(const item of Array.isArray(data.exercises)?data.exercises:[]){
+  if(rows.length>=want)break;
+  const id=typeof item?.id==='string'?item.id:'';
+  if(!byID.has(id)||seen.has(id)){ignored++;continue;}
+  seen.add(id);
+  const candidate=byID.get(id),suggestion=hints?.[id]?.suggest,
+   hasHistory=!!suggestion&&suggestion.baseWeight!=null,
+   askedSets=validSets(item?.sets)?Math.min(6,item.sets):null,
+   askedWeight=validWeight(item?.weight)?item.weight:null;
+  let sets=askedSets??Math.min(6,suggestion?.sets??candidate.target),
+   weight=hasHistory?balancedWeight(askedWeight??suggestion.weight,suggestion):candidate.weight;
+  if(science?.readiness?.status==='low'&&hasHistory&&weight>suggestion.baseWeight)weight=suggestion.baseWeight;
+  const weightAdjusted=askedWeight!=null&&weight!==askedWeight,
+   why=!hasHistory?'无历史，沿用动作库重量':(weightAdjusted?cleanText(suggestion?.basis,40):null)||cleanText(item?.why,40)||cleanText(suggestion?.basis,40)||'从动作库选择',
+   isFixed=fixedIDs.has(id);
+  rows.push({
+   id,name:candidate.name,unit:candidate.unit,fixed:isFixed,
+   source:isFixed?'fixed':optionalIDs.has(id)?'plan':'library',
+   sets,reps:validReps(item?.reps)?[...item.reps]:[...candidate.reps],weight,why,include:true
+  });
+ }
+ if(!rows.length)throw Error('AI 没有给出可用的动作，请重试。');
+ const chosen=new Set(rows.map(row=>row.id)),
+  skipFixed=fixed.map(exercise=>exercise.id).filter(id=>!chosen.has(id)),
+  skippedNames=fixed.filter(exercise=>skipFixed.includes(exercise.id)).map(exercise=>exercise.name);
+ return {
+  format:'rainlift-ai-day',version:1,mode:'library',planID:plan.id,date:dayKey(now),createdAt:now,
+  summary:cleanText(data.summary,60)||`动作库推荐 · ${group||'今天'}`,group,count:want,exercises:rows,skipFixed,ignored,
+  notes:skippedNames.length?[`今天跳过固定动作：${skippedNames.join('、')}；固定计划不变`]:[]
+ };
+}
+
+export function reconcileDayDraft(draft,plan,{now=Date.now(),training=null}={}){
  if(!draft||draft.planID!==plan?.id||draft.date!==dayKey(now))return null;
  const fixed=planFixedExercises(plan),optional=planOptionalExercises(plan),
-  byID=new Map([...fixed.map(e=>[e.id,{e,fixed:true}]),...optional.map(e=>[e.id,{e,fixed:false}])]),
+  fixedIDs=new Set(fixed.map(e=>e.id)),optionalIDs=new Set(optional.map(e=>e.id));
+ if(draft.mode==='library'){
+  const byID=new Map();
+  for(const e of [...fixed,...optional,...(training?libraryExercises(training):[])])if(!byID.has(e.id))byID.set(e.id,e);
+  const seen=new Set(),rows=[];
+  for(const row of Array.isArray(draft.exercises)?draft.exercises:[]){
+   const e=byID.get(row?.id);
+   if(!e||seen.has(row.id))continue;
+   seen.add(row.id);
+   const isFixed=fixedIDs.has(row.id);
+   rows.push({...row,name:e.name,unit:e.unit,fixed:isFixed,
+    source:isFixed?'fixed':optionalIDs.has(row.id)?'plan':'library',
+    include:isFixed?true:row.include!==false,
+    sets:validSets(row.sets)?Math.min(6,row.sets):Math.min(6,e.target),
+    reps:validReps(row.reps)?[...row.reps]:[...e.reps],
+    weight:validWeight(row.weight)?row.weight:e.weight,why:cleanText(row.why,40)});
+  }
+  if(!rows.length)return null;
+  const chosen=new Set(rows.map(row=>row.id)),
+   skipFixed=(Array.isArray(draft.skipFixed)?draft.skipFixed:[]).filter(id=>fixedIDs.has(id)&&!chosen.has(id));
+  return {...draft,exercises:rows,summary:cleanText(draft.summary,60)||'动作库推荐',notes:Array.isArray(draft.notes)?draft.notes.slice(0,4):[],skipFixed};
+ }
+ const byID=new Map([...fixed.map(e=>[e.id,{e,fixed:true}]),...optional.map(e=>[e.id,{e,fixed:false}])]),
   seen=new Set(),rows=[];
  for(const row of Array.isArray(draft.exercises)?draft.exercises:[]){
   const meta=byID.get(row?.id);
@@ -76,8 +146,8 @@ export function reconcileDayDraft(draft,plan,{now=Date.now()}={}){
  return {...draft,exercises:rows,summary:cleanText(draft.summary,60)||'今日训练推荐',notes:Array.isArray(draft.notes)?draft.notes.slice(0,4):[]};
 }
 
-export function readDayDraft(storage,plan,{now=Date.now()}={}){
- try{return reconcileDayDraft(JSON.parse(storage.getItem(AI_DAY_KEY)??'null'),plan,{now});}catch{return null;}
+export function readDayDraft(storage,plan,{now=Date.now(),training=null}={}){
+ try{return reconcileDayDraft(JSON.parse(storage.getItem(AI_DAY_KEY)??'null'),plan,{now,training});}catch{return null;}
 }
 
 export function writeDayDraft(storage,draft){
@@ -89,9 +159,11 @@ export function clearDayDraft(storage){
 }
 
 export function dayApplyPayload(draft){
- const included=draft.exercises.filter(e=>e.fixed||e.include!==false),overrides={};
+ const included=draft.exercises.filter(e=>e.fixed||e.include!==false),overrides={},
+  chosen=new Set(included.map(e=>e.id)),
+  skipFixed=draft.mode==='library'?[...new Set(draft.skipFixed??[])].filter(id=>!chosen.has(id)):[];
  for(const e of included)overrides[e.id]={target:e.sets,reps:[...e.reps],weight:e.weight};
- return {ids:included.filter(e=>!e.fixed).map(e=>e.id),overrides};
+ return {ids:included.filter(e=>!e.fixed).map(e=>e.id),overrides,...(skipFixed.length?{skipFixed}:{})};
 }
 
 export function toggleDayExercise(draft,id){

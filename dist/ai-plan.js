@@ -1,8 +1,8 @@
 // Deterministic day-plan evidence: recent working sets per planned exercise,
 // plus a conservative next-session suggestion the AI may only nudge.
-import {identityConflict} from './data.js?v=2.2.5';
-import {getExerciseLoadType} from './exercise-meta.js?v=2.2.5';
-import {isWorkingSet,performanceDetails} from './performance.js?v=2.2.5';
+import {identityConflict} from './data.js?v=2.3.0';
+import {getExerciseLoadType} from './exercise-meta.js?v=2.3.0';
+import {isWorkingSet,performanceDetails} from './performance.js?v=2.3.0';
 
 export const EVIDENCE_LOOKBACK_DAYS = 120;
 const DAY = 86400000;

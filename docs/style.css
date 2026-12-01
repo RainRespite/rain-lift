@@ -132,3 +132,9 @@
 .ai-day-actions .outline{flex:1 1 auto;min-height:44px;padding:10px 14px}
 .ai-day-actions .text-button{flex:0 0 auto}
 .day-override{display:block;color:var(--accent);font-size:12px;margin-top:4px}
+.ai-day-modes{display:flex;gap:8px;margin:14px 0}
+.ai-day-modes button{flex:1;min-height:44px;border:1px solid var(--line);border-radius:10px;color:var(--muted)}
+.ai-day-modes button.selected{background:var(--accent);color:var(--dark);border-color:var(--accent)}
+.ai-day-groups{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.ai-day-groups button{border:1px solid var(--line);border-radius:100px;padding:9px 13px;min-height:40px;font-size:14px;color:var(--muted)}
+.ai-day-groups button.selected{background:var(--accent);color:var(--dark);border-color:var(--accent)}

@@ -1,0 +1,100 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {initial,exercise,putLibraryExercise,validate,start,todayExercises,dailyExercises,applyDayPlan,pickDailyExercises,daySkipFixed,restoreDayFixed,clearDaySkipFixed,clearDayOverrides,dayKey} from '../dist/data.js';
+import {parseLibraryRecommendation,reconcileDayDraft,readDayDraft,writeDayDraft,dayApplyPayload} from '../dist/ai-day.js';
+
+const NOW=Date.now();
+class Memory{
+ values=new Map();
+ getItem(key){return this.values.get(key)??null;}
+ setItem(key,value){this.values.set(key,String(value));}
+ removeItem(key){this.values.delete(key);}
+}
+function fixture(){
+ const d=initial(),plan=d.plans[0];
+ plan.exercises.forEach(item=>item.group='胸');
+ plan.exercises[2].optional=true;
+ const [a,b,c]=plan.exercises;
+ const press=exercise('器械上胸',30,[8,10,12]),fly=exercise('哑铃飞鸟',10,[12,15,20]);
+ press.group='胸';press.step=2.5;fly.group='胸';
+ putLibraryExercise(d,press);putLibraryExercise(d,fly);
+ return {d,plan,a,b,c,press,fly};
+}
+const json=value=>JSON.stringify(value);
+
+test('library picks can skip fixed movements for today without changing the plan',()=>{
+ const {d,plan,a,b,press,fly}=fixture();
+ const payload={ids:[press.id,fly.id],overrides:{[press.id]:{target:4,weight:32.5},[fly.id]:{target:3,weight:10}},skipFixed:[a.id,b.id]};
+ const result=applyDayPlan(d,plan,payload,NOW);
+ assert.deepEqual(result.ids,[press.id,fly.id]);
+ assert.deepEqual(result.skipFixed,[a.id,b.id]);
+ assert.deepEqual(daySkipFixed(plan,NOW),[a.id,b.id]);
+ assert.deepEqual(todayExercises(d,plan,NOW).map(item=>item.name),[press.name,fly.name]);
+ assert.deepEqual(dailyExercises(d,plan,NOW).map(item=>item.name),[press.name,fly.name]);
+ assert.equal(plan.exercises[0].optional,undefined,'固定计划本身没有被改写');
+ validate(d);
+ start(d,plan.id);
+ assert.deepEqual(d.active.movements.map(item=>item.exercise.name),[press.name,fly.name]);
+});
+
+test('skipped fixed movements can be restored one by one or all at once',()=>{
+ const {d,plan,a,b,press,fly}=fixture();
+ applyDayPlan(d,plan,{ids:[press.id,fly.id],overrides:{[press.id]:{target:3}},skipFixed:[a.id,b.id]},NOW);
+ assert.equal(restoreDayFixed(plan,a.id,NOW),true);
+ assert.deepEqual(daySkipFixed(plan,NOW),[b.id]);
+ assert.deepEqual(todayExercises(d,plan,NOW).map(item=>item.name),[a.name,press.name,fly.name]);
+ assert.equal(restoreDayFixed(plan,'missing',NOW),false);
+ pickDailyExercises(d,plan,[press.id],NOW);
+ assert.deepEqual(daySkipFixed(plan,NOW),[b.id],'manual picks keep today\'s skipped fixed movements');
+ assert.equal(clearDaySkipFixed(plan,NOW),true);
+ assert.deepEqual(daySkipFixed(plan,NOW),[]);
+ assert.deepEqual(todayExercises(d,plan,NOW).map(item=>item.name),[a.name,b.name,press.name]);
+ assert.equal(clearDayOverrides(plan,NOW),true);
+ assert.deepEqual(plan.daily,{date:dayKey(NOW),ids:[press.id]});
+});
+
+test('library parser keeps only candidate ids, caps count and clamps weights safely',()=>{
+ const {plan,press,fly}=fixture();
+ const evidence={[press.id]:{suggest:{sets:3,weight:32.5,baseWeight:30,step:2.5,basis:'最近 30kg×10；加 2.5kg'}}};
+ const draft=parseLibraryRecommendation(json({summary:'今天练胸',exercises:[
+  {id:press.id,sets:9,reps:[8,10,12],weight:50,why:'冲一把'},
+  {id:'unknown',sets:3,reps:[1,2,3],weight:1},
+  {id:fly.id,sets:3,reps:[12,15,20],weight:99,why:'没练过'}
+ ]}),plan,{group:'胸',candidates:[press,fly],evidence,count:2,now:NOW});
+ assert.equal(draft.mode,'library');
+ assert.equal(draft.group,'胸');
+ assert.deepEqual(draft.exercises.map(row=>row.id),[press.id,fly.id]);
+ assert.equal(draft.ignored,1);
+ assert.equal(draft.exercises[0].sets,6);
+ assert.equal(draft.exercises[0].weight,32.5,'AI asked 50, local cap is one step above 30');
+ assert.equal(draft.exercises[0].source,'library');
+ assert.equal(draft.exercises[1].weight,10,'no history keeps the library default weight');
+ assert.match(draft.exercises[1].why,/无历史/);
+ assert.deepEqual(draft.skipFixed,plan.exercises.filter(item=>!item.optional).map(item=>item.id));
+});
+
+test('low readiness never increases a library weight',()=>{
+ const {plan,press}=fixture();
+ const science={readiness:{status:'low',reasons:['睡眠 5 小时'],signals:{}},evidence:{[press.id]:{suggest:{sets:3,weight:22.5,baseWeight:20,step:2.5,basis:'最近 20kg×10'}}},groups:{},notes:[]};
+ const draft=parseLibraryRecommendation(json({exercises:[{id:press.id,sets:3,reps:[8,10,12],weight:25,why:'冲一把'}]}),plan,{group:'胸',candidates:[press],science,count:3,now:NOW});
+ assert.equal(draft.exercises[0].weight,20);
+});
+
+test('library draft applies with skipped fixed actions and survives reconcile',()=>{
+ const {d,plan,a,b,press,fly}=fixture();
+ const draft=parseLibraryRecommendation(json({exercises:[{id:press.id,sets:3,reps:[8,10,12],weight:30},{id:fly.id,sets:3,reps:[12,15,20],weight:10}]}),plan,{group:'胸',candidates:[press,fly],count:2,now:NOW});
+ const storage=new Memory();
+ writeDayDraft(storage,draft);
+ assert.equal(readDayDraft(storage,plan,{training:d,now:NOW}).exercises.length,2);
+ const payload=dayApplyPayload(readDayDraft(storage,plan,{training:d,now:NOW}));
+ assert.deepEqual(payload.ids,[press.id,fly.id]);
+ assert.deepEqual(payload.skipFixed,[a.id,b.id]);
+ applyDayPlan(d,plan,payload,NOW);
+ assert.deepEqual(todayExercises(d,plan,NOW).map(item=>item.name),[press.name,fly.name]);
+ d.library=d.library.filter(item=>item.id!==fly.id);
+ const reconciled=reconcileDayDraft(draft,plan,{training:d,now:NOW});
+ assert.deepEqual(reconciled.exercises.map(row=>row.id),[press.id]);
+ assert.deepEqual(reconciled.skipFixed,[a.id,b.id]);
+ d.library=d.library.filter(item=>item.id!==press.id);
+ assert.equal(reconcileDayDraft(draft,plan,{training:d,now:NOW}),null);
+});

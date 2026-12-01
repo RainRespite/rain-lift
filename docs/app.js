@@ -1,12 +1,12 @@
-import {KEY,TRAINING_V2_KEY,uid,exercise,initial,validate,parseBackup,identityConflict,identityNames,splitExerciseIdentity,confirmExerciseIdentity,reviseExercise,previous,suggested,start,record,removeSet,finish,deleteHistory,restoreHistory,remaining,findSet,Repository,libraryExercises,putLibraryExercise,usedExerciseGroups,exerciseGroupLabel,normalizeGroupName,syncExerciseGroup,syncExerciseName,dayKey,planFixedExercises,planOptionalExercises,dailyExercises,todayExercises,pickDailyExercises,applyDayPlan,dayOverrides,clearDayOverrides} from './data.js?v=2.2.5';
-import {createHealthUI} from './health-ui.js?v=2.2.5';
-import {createBodyUI,prepareStorage} from './body-ui.js?v=2.2.5';
-import {SET_TYPES,effortLabel,performanceCountText,performanceDetails,setPerformance,setTypeOf,trainingSetCounts} from './performance.js?v=2.2.5';
-import {recordsPanel} from './records-ui.js?v=2.2.5';
-import {DEFAULT_REP_RANGE,LOOKBACK_DAYS,recommendProgression,validateProgression} from './progression.js?v=2.2.5';
-import {createAIUI} from './ai-ui.js?v=2.2.5';
+import {KEY,TRAINING_V2_KEY,uid,exercise,initial,validate,parseBackup,identityConflict,identityNames,splitExerciseIdentity,confirmExerciseIdentity,reviseExercise,previous,suggested,start,record,removeSet,finish,deleteHistory,restoreHistory,remaining,findSet,Repository,libraryExercises,putLibraryExercise,usedExerciseGroups,exerciseGroupLabel,normalizeGroupName,syncExerciseGroup,syncExerciseName,dayKey,planFixedExercises,planOptionalExercises,dailyExercises,todayExercises,pickDailyExercises,applyDayPlan,dayOverrides,daySkipFixed,clearDayOverrides,restoreDayFixed,clearDaySkipFixed} from './data.js?v=2.3.0';
+import {createHealthUI} from './health-ui.js?v=2.3.0';
+import {createBodyUI,prepareStorage} from './body-ui.js?v=2.3.0';
+import {SET_TYPES,effortLabel,performanceCountText,performanceDetails,setPerformance,setTypeOf,trainingSetCounts} from './performance.js?v=2.3.0';
+import {recordsPanel} from './records-ui.js?v=2.3.0';
+import {DEFAULT_REP_RANGE,LOOKBACK_DAYS,recommendProgression,validateProgression} from './progression.js?v=2.3.0';
+import {createAIUI} from './ai-ui.js?v=2.3.0';
 
-const APP_VERSION='2.2.5';
+const APP_VERSION='2.3.0';
 const store=prepareStorage(localStorage);
 const isIPhone=/\biPhone\b/.test(navigator.userAgent??'');
 const clockShortcutName='Rain Lift 组间休息';
@@ -50,10 +50,10 @@ function identityResolver(id){
 // A plan always trains its fixed movements; the day's picks stack on top and
 // expire with the date, unless the user promotes one to fixed.
 function planCard(p,i){
- const fixed=planFixedExercises(p),chosen=dailyExercises(db(),p),list=[...fixed,...chosen],
+ const allFixed=planFixedExercises(p),skipped=new Set(daySkipFixed(p)),fixed=allFixed.filter(e=>!skipped.has(e.id)),chosen=dailyExercises(db(),p),list=[...fixed,...chosen],
   unpicked=planOptionalExercises(p).filter(e=>!chosen.some(x=>x.id===e.id)).length;
  const slotRow=(label,items,extra='')=>items.length?`<div class="plan-slot-row"><b class="slot-label${extra}">${label}</b><div class="plan-exercises">${items.map(e=>`<span>${esc(e.name)}</span>`).join('')}</div></div>`:'';
- return `<article class="plan-card"><div class="plan-index">PLAN / ${String(i+1).padStart(2,'0')}</div><div class="row"><h2>${esc(p.name)}</h2><button class="icon-button" data-action="plan-edit" data-id="${p.id}" aria-label="编辑${esc(p.name)}">···</button></div><p class="muted">固定 ${fixed.length} · 今日已选 ${chosen.length} <span class="sep">/</span> ${list.reduce((a,e)=>a+e.target,0)} 组${unpicked?` <span class="sep">/</span> ${unpicked} 个当日选未勾`:''}</p>${slotRow('固定',fixed)+slotRow('今日',chosen,' daily')||(list.length?'':'<p class="footnote">还没有动作，先去编辑计划添加。</p>')}<button class="primary wide" data-action="day-open" data-id="${p.id}">今日训练 <span>↗</span></button></article>`;
+ return `<article class="plan-card"><div class="plan-index">PLAN / ${String(i+1).padStart(2,'0')}</div><div class="row"><h2>${esc(p.name)}</h2><button class="icon-button" data-action="plan-edit" data-id="${p.id}" aria-label="编辑${esc(p.name)}">···</button></div><p class="muted">固定 ${fixed.length}${skipped.size?`（今日跳过 ${skipped.size}）`:''} · 今日已选 ${chosen.length} <span class="sep">/</span> ${list.reduce((a,e)=>a+e.target,0)} 组${unpicked?` <span class="sep">/</span> ${unpicked} 个当日选未勾`:''}</p>${slotRow('固定',fixed)+slotRow('今日',chosen,' daily')||(list.length?'':'<p class="footnote">还没有动作，先去编辑计划添加。</p>')}<button class="primary wide" data-action="day-open" data-id="${p.id}">今日训练 <span>↗</span></button></article>`;
 }
 const dayPlanOf=()=>db().plans.find(p=>p.id===dayPlan);
 const daySelection=()=>{const p=dayPlanOf();return p?dailyExercises(db(),p).map(e=>e.id):[];};
@@ -63,7 +63,7 @@ function dayPage(){
  const p=dayPlanOf();
  if(!p)return `${heading('当日训练')}${identityWarnings()}<p class="muted">找不到这个计划，可能已删除。</p><button class="outline wide" data-action="day-back">返回训练首页</button>`;
  if(db().active)return `${heading('训练进行中')}${identityWarnings()}<p class="muted">先结束或回到本次训练，才能调整今天的动作。</p><button class="primary wide" data-action="nav" data-view="today">回到本次训练</button>`;
- const fixed=planFixedExercises(p),chosen=dailyExercises(db(),p),chosenIDs=new Set(chosen.map(e=>e.id)),
+ const allFixed=planFixedExercises(p),skipped=new Set(daySkipFixed(p)),fixed=allFixed.filter(e=>!skipped.has(e.id)),skippedList=allFixed.filter(e=>skipped.has(e.id)),chosen=dailyExercises(db(),p),chosenIDs=new Set(chosen.map(e=>e.id)),
   candidates=planOptionalExercises(p).filter(e=>!chosenIDs.has(e.id)),total=[...fixed,...chosen],overrides=dayOverrides(p);
  const overrideText=e=>{
   const override=overrides[e.id];if(!override)return '';
@@ -75,8 +75,10 @@ function dayPage(){
  };
  const row=(e,i,actions)=>`<div class="editor-item"><div><b>${i+1}. ${esc(e.name)}</b>${groupTag(e)}<small>${e.target} 组 · 休息 ${e.rest} 秒</small>${overrideText(e)}</div><div class="mini-actions">${actions}</div></div>`;
  const section=(title,list,actions)=>list.length?`<section class="day-section"><h2 class="section-heading">${title}<span class="count">${list.length}</span></h2><div class="editor-list">${list.map((e,i)=>row(e,i,actions(e))).join('')}</div></section>`:'';
- const clear=Object.keys(overrides).length?`<button class="text-button" data-action="day-clear-overrides" data-plan="${p.id}">清除今日组次/重量调整</button>`:'';
- return `${heading(p.name)}${identityWarnings()}${aiUI.dayPanel(p)}${section('固定动作',fixed,e=>`<button data-action="day-slot" data-id="${e.id}">改为当日选</button>`)}${section('今日已选',chosen,e=>`<button data-action="day-pin" data-id="${e.id}">设为固定</button><button data-action="day-pick" data-id="${e.id}">取消</button>`)}${section('计划里的当日选',candidates,e=>`<button data-action="day-pick" data-id="${e.id}">选入今天</button><button data-action="day-pin" data-id="${e.id}">设为固定</button>`)}${clear}<button class="outline wide" data-action="day-add">＋ 从动作库添加当日动作</button><p class="footnote">勾选只影响今天；「设为固定」后每天都会自动出现。</p><button class="text-button" data-action="plan-edit" data-id="${p.id}">编辑固定计划</button><button class="primary wide" data-action="start" data-id="${p.id}" ${total.length?'':'disabled'}>开始训练 <span>↗</span></button>`;
+ const clear=Object.keys(overrides).length?`<button class="text-button" data-action="day-clear-overrides" data-plan="${p.id}">清除今日组次/重量调整</button>`:'',
+  skippedSection=section('今天已跳过的固定动作',skippedList,e=>`<button data-action="day-unskip" data-id="${e.id}">恢复固定</button>`),
+  restoreAll=skippedList.length?`<button class="text-button" data-action="day-unskip-all" data-plan="${p.id}">恢复全部固定动作</button>`:'';
+ return `${heading(p.name)}${identityWarnings()}${aiUI.dayPanel(p)}${section('固定动作',fixed,e=>`<button data-action="day-slot" data-id="${e.id}">改为当日选</button>`)}${skippedSection}${section('今日已选',chosen,e=>`<button data-action="day-pin" data-id="${e.id}">设为固定</button><button data-action="day-pick" data-id="${e.id}">取消</button>`)}${section('计划里的当日选',candidates,e=>`<button data-action="day-pick" data-id="${e.id}">选入今天</button><button data-action="day-pin" data-id="${e.id}">设为固定</button>`)}${clear}${restoreAll}<button class="outline wide" data-action="day-add">＋ 从动作库添加当日动作</button><p class="footnote">勾选只影响今天；「设为固定」后每天都会自动出现。</p><button class="text-button" data-action="plan-edit" data-id="${p.id}">编辑固定计划</button><button class="primary wide" data-action="start" data-id="${p.id}" ${total.length?'':'disabled'}>开始训练 <span>↗</span></button>`;
 }
 function openDayPlan(){
  if(db().active&&!preserveTrainingInputs())return;
@@ -515,6 +517,8 @@ $('#app').addEventListener('click',e=>{const b=e.target.closest('[data-action]')
  else if(a==='day-pick'){const id=b.dataset.id,cur=daySelection(),has=cur.includes(id);daySetSelection(has?cur.filter(x=>x!==id):[...cur,id],has?'已从今天取消':'已加入今天');}
  else if(a==='day-pin')dayPin(b.dataset.id);
  else if(a==='day-slot')daySlot(b.dataset.id);
+ else if(a==='day-unskip'){const id=b.dataset.id;dayMutate((d,p)=>{if(!restoreDayFixed(p,id))throw Error('这个固定动作今天没有被跳过。');},'已恢复固定动作');}
+ else if(a==='day-unskip-all'){dayMutate((d,p)=>{if(!clearDaySkipFixed(p))throw Error('今天没有跳过的固定动作。');},'已恢复全部固定动作');}
  else if(a==='day-clear-overrides'){dayMutate((d,p)=>{if(!clearDayOverrides(p))throw Error('今天还没有组次/重量调整。');},'已恢复计划的组次/重量');}
  else if(a==='select'){if(!preserveTrainingInputs())return;selected=b.dataset.id;render();}
  else if(a==='next-set-type'||a==='next-set-failure'){
