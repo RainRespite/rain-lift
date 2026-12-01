@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {initial,exercise,start,record,finish} from '../dist/data.js';
-import {ANALYZE_REQUEST,CONTEXT_LIMIT,DAY_SYSTEM_PROMPT,dayPlanPayload,messagesForAI,messagesForDayPlan,SYSTEM_PROMPT,buildReportForAI,compactContext} from '../dist/ai-context.js';
+import {ANALYZE_REQUEST,CONTEXT_LIMIT,DAY_SYSTEM_PROMPT,messagesForAI,messagesForDayPlan,SYSTEM_PROMPT,buildReportForAI,compactContext} from '../dist/ai-context.js';
 
 const health=()=>({format:'rainlift-health',version:1,timeZone:'Asia/Shanghai',records:[],lastImportAt:null});
 function fixture(){
@@ -59,36 +59,21 @@ test('questions are capped before they reach the API payload',()=>{
  assert.equal(CONTEXT_LIMIT,20000);
 });
 
-test('day plan messages carry the deterministic evidence block when provided',()=>{
+test('day plan messages carry the full per-set data block and strict citation rules',()=>{
  const training=fixture(),plan=training.plans[0];
- const evidence={[plan.exercises[0].id]:{recent:[{date:'2026-11-28',unit:'kg',mode:'external',sets:[{weight:40,reps:12}]}],suggest:{sets:3,weight:42.5,baseWeight:40,step:2.5,basis:'最近 40kg×12；加 2.5kg'}}};
- const messages=messagesForDayPlan({context:'REPORT-DATA',plan,evidence});
- assert.match(messages[1].content,/<evidence>/);
- assert.match(messages[1].content,/42\.5/);
- assert.match(DAY_SYSTEM_PROMPT,/suggest/);
- const rules={volume:{胸:{weeklySets:18,max:20}},readiness:{status:'low',reasons:['睡眠 5.5 小时']}};
- const withRules=messagesForDayPlan({context:'REPORT-DATA',plan,evidence,rules});
- assert.match(withRules[1].content,/<rules>/);
- assert.match(withRules[1].content,/weeklySets/);
- assert.match(DAY_SYSTEM_PROMPT,/10–20 组/);
- assert.match(DAY_SYSTEM_PROMPT,/恢复状态 low/);
-});
-
-test('day plan messages include only the plan ids and demand strict JSON',()=>{
- const training=fixture(),plan=training.plans[0];
- plan.exercises=[exercise('卧推',40),{...exercise('飞鸟',15),optional:true}];
- const messages=messagesForDayPlan({context:'REPORT-DATA',plan});
+ const data={date:'2026-12-02',profile:{bodyWeightKg:68},preferences:{includeWarmup:false},weeklyVolume:{胸:6},readiness:{status:'unknown',reasons:[],signals:{}},
+  exercises:[{id:plan.exercises[0].id,name:'卧推',group:'胸',unit:'kg',loadMode:'external',step:2.5,defaultWeight:40,repRange:[8,10],defaultTarget:3,defaultRest:120,lastTrainedHoursAgo:24,
+   recent:[{date:'2026-11-28',setCount:3,sets:[{type:'working',weight:40,reps:12,rpe:8,rest:null}]}]}]};
+ const messages=messagesForDayPlan({data});
  assert.equal(messages.length,2);
  assert.equal(messages[0].role,'system');
  assert.equal(messages[0].content,DAY_SYSTEM_PROMPT);
+ assert.match(messages[1].content,/<data>/);
+ assert.match(messages[1].content,/"weight":40/);
  assert.match(DAY_SYSTEM_PROMPT,/只输出一个 JSON/);
- assert.match(DAY_SYSTEM_PROMPT,/fixed 必须全部包含/);
- assert.match(DAY_SYSTEM_PROMPT,/不得创造 id/);
- const payload=dayPlanPayload(plan);
- assert.deepEqual(payload.fixed.map(item=>item.id),[plan.exercises[0].id]);
- assert.deepEqual(payload.optional.map(item=>item.id),[plan.exercises[1].id]);
- const user=messages[1].content;
- assert.match(user,/<report>\nREPORT-DATA\n<\/report>/);
- for(const item of [...payload.fixed,...payload.optional])assert.ok(user.includes(item.id));
- assert.ok(!user.includes('PLAN_REQUEST'));
+ assert.match(DAY_SYSTEM_PROMPT,/不增加、不删除、不替换/);
+ assert.match(DAY_SYSTEM_PROMPT,/Refalo 2023/);
+ assert.match(DAY_SYSTEM_PROMPT,/\[经验\]/);
+ assert.match(DAY_SYSTEM_PROMPT,/Grgic 2017/);
+ assert.equal(DAY_SYSTEM_PROMPT.includes('Grgic 2018'),false);
 });

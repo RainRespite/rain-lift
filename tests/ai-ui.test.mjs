@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {initial,exercise,start,record,finish,KEY as TRAINING_KEY} from '../dist/data.js';
+import {initial,exercise,start,record,finish,pickDailyExercises,KEY as TRAINING_KEY} from '../dist/data.js';
 import {AI_CHAT_KEY,AI_SETTINGS_KEY,readAIChat,readAISettings,writeAISettings} from '../dist/ai-client.js';
 import {AI_DAY_KEY} from '../dist/ai-day.js';
 import {Storage,createAppHarness} from './helpers/app-harness.mjs';
@@ -82,8 +82,8 @@ test('day recommendations ask for their own consent with the plan preview',()=>{
  app.action('day-open',{id:plan.id});
  app.action('ai-day-generate',{plan:plan.id});
  assert.match(app.modalHtml,/启用 AI 今日推荐/);
- assert.match(app.modalHtml,/当前计划的动作清单/);
- assert.match(app.modalHtml,/&lt;plan&gt;/);
+ assert.match(app.modalHtml,/今日已选动作的最近 5 次逐组记录/);
+ assert.match(app.modalHtml,/&lt;data&gt;/);
  app.modalAction('cancel');
  assert.equal(storage.getItem(AI_DAY_KEY),null);
 });
@@ -150,56 +150,45 @@ test('the AI tab can open a chosen plan day page for today recommendations',()=>
  assert.match(app.html,/AI 生成今日推荐/);
 });
 
-test('AI day recommendation can be generated, toggled, edited, applied and cleared',async()=>{
+test('AI day recommendation plans each selected set and can be edited, applied and cleared',async()=>{
  const original=globalThis.fetch,calls=[];
  const training=initial(),plan=training.plans[0];
- plan.exercises=[exercise('卧推',40),{...exercise('哑铃飞鸟',12),optional:true}];
- const reply=JSON.stringify({summary:'今天这样练',exercises:[
-  {id:plan.exercises[0].id,sets:4,reps:[6,7,8],weight:45,why:'加一点'},
-  {id:plan.exercises[1].id,sets:2,reps:[10,11,12],weight:12,why:'收尾'}
- ]});
- const sse='data: '+JSON.stringify({choices:[{delta:{content:reply}}]})+'\n\ndata: [DONE]\n\n';
- globalThis.fetch=async(url,options)=>{calls.push({url,options});return new Response(sse,{status:200});};
+ const bench=exercise('卧推',40),fly={...exercise('哑铃飞鸟',12),optional:true};
+ plan.exercises=[bench,fly];
+ pickDailyExercises(training,plan,[fly.id]);
+ const perSet=id=>({id,trend:'progressing',sets:[{index:1,type:'working',weight:42.5,reps:8,rest:150},{index:2,type:'working',weight:42.5,reps:8,rest:150}],why:'40kg×8 达标 [经验]',next:'全部达标再加 2.5kg'});
+ const reply=JSON.stringify({summary:'今天这样练',planWhy:'容量与恢复平衡',exercises:[perSet(bench.id),perSet(fly.id)]});
+ const replySse='data: '+JSON.stringify({choices:[{delta:{content:reply}}]})+'\n\ndata: [DONE]\n\n';
+ globalThis.fetch=async(url,options)=>{calls.push({url,options});return new Response(replySse,{status:200});};
  try{
   const storage=new Storage();configured(storage);
   const app=createAppHarness(training,{storage});
   app.action('day-open',{id:plan.id});
   assert.match(app.html,/AI 今日推荐/);
-  assert.match(app.html,/ai-day-generate/);
   app.action('ai-day-generate',{plan:plan.id});
   await settle();
   assert.equal(calls.length,1);
+  const requestText=JSON.stringify(JSON.parse(calls[0].options.body));
+  assert.match(requestText,/<data>/);
+  assert.match(requestText,/recent/);
   const draft=JSON.parse(storage.getItem(AI_DAY_KEY));
   assert.equal(draft.summary,'今天这样练');
-  assert.match(app.html,/今天这样练/);
-  assert.match(app.html,/采用为今日计划/);
-  const requestText=JSON.stringify(JSON.parse(calls[0].options.body));
-  assert.match(requestText,/strict|JSON|fixed/);
-  assert.match(requestText,/<evidence>/);
-  assert.match(requestText,/<rules>/);
-  assert.match(app.html,/推荐依据（训练科学）/);
+  assert.equal(draft.exercises[0].setPlan.length,2);
+  assert.equal(draft.exercises[0].setPlan[0].rest,150);
+  assert.match(app.html,/休息 150s/);
   app.action('ai-day-apply',{plan:plan.id});
   const saved=JSON.parse(storage.getItem(TRAINING_KEY));
-  assert.deepEqual(saved.plans[0].daily.ids,[plan.exercises[1].id]);
-  assert.equal(saved.plans[0].daily.overrides[plan.exercises[0].id].target,4);
-  assert.equal(saved.plans[0].daily.overrides[plan.exercises[1].id].weight,12);
-  assert.match(app.html,/今日：4 组/);
-  app.action('ai-day-toggle',{plan:plan.id,id:plan.exercises[1].id});
-  assert.equal(JSON.parse(storage.getItem(AI_DAY_KEY)).exercises.find(row=>row.id===plan.exercises[1].id).include,false);
+  assert.deepEqual(saved.plans[0].daily.ids,[fly.id]);
+  assert.equal(saved.plans[0].daily.overrides[bench.id].setPlan.length,2);
+  app.action('ai-day-toggle',{plan:plan.id,id:fly.id});
   app.action('ai-day-apply',{plan:plan.id});
-  const withoutOptional=JSON.parse(storage.getItem(TRAINING_KEY));
-  assert.deepEqual(withoutOptional.plans[0].daily.ids,[]);
-  assert.ok(withoutOptional.plans[0].daily.overrides[plan.exercises[0].id]);
-  app.action('ai-day-edit',{plan:plan.id,id:plan.exercises[0].id});
-  assert.match(app.modalHtml,/调整今日推荐/);
-  app.field('sets','5');app.field('weight','50');app.field('r0','5');app.field('r1','6');app.field('r2','8');
+  assert.deepEqual(JSON.parse(storage.getItem(TRAINING_KEY)).plans[0].daily.ids,[]);
+  app.action('ai-day-edit',{plan:plan.id,id:bench.id});
+  assert.match(app.modalHtml,/调整逐组推荐/);
+  app.field('w0','50');app.field('r0','8');app.field('s0','120');
   app.submit();
-  assert.equal(JSON.parse(storage.getItem(AI_DAY_KEY)).exercises[0].sets,5);
-  app.action('ai-day-apply',{plan:plan.id});
-  assert.equal(JSON.parse(storage.getItem(TRAINING_KEY)).plans[0].daily.overrides[plan.exercises[0].id].target,5);
+  assert.equal(JSON.parse(storage.getItem(AI_DAY_KEY)).exercises[0].setPlan[0].weight,50);
   app.action('ai-day-clear');
   assert.equal(storage.getItem(AI_DAY_KEY),null);
-  app.action('day-clear-overrides',{plan:plan.id});
-  assert.equal(JSON.parse(storage.getItem(TRAINING_KEY)).plans[0].daily,undefined);
  }finally{globalThis.fetch=original;}
 });

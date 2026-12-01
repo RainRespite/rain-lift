@@ -18,7 +18,8 @@ const groupText=x=>x==null||(typeof x==='string'&&x.trim().length>0&&x.length<=2
 const ids=xs=>Array.isArray(xs)&&xs.every(x=>text(x.id))&&new Set(xs.map(x=>x.id)).size===xs.length;
 // A plan's daily picks live on the plan and are stamped with the local date.
 // Optional overrides only change today's target/reps/weight; the plan itself stays.
-const overrideValue=v=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).every(k=>['target','reps','weight'].includes(k))&&(v.target===undefined||integer(v.target,1,99))&&(v.reps===undefined||(Array.isArray(v.reps)&&v.reps.length===3&&new Set(v.reps).size===3&&v.reps.every(r=>integer(r,1,999))))&&(v.weight===undefined||finite(v.weight,0,10000));
+const setPlanValid=s=>Array.isArray(s)&&s.length>=1&&s.length<=8&&s.every(set=>set&&typeof set==='object'&&finite(set.weight,0,10000)&&integer(set.reps,1,999)&&(set.rest===null||set.rest===undefined||integer(set.rest,15,3600))&&(set.type===undefined||['working','warmup','drop','failure'].includes(set.type)));
+const overrideValue=v=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).every(k=>['target','reps','weight','setPlan'].includes(k))&&(v.target===undefined||integer(v.target,1,99))&&(v.reps===undefined||(Array.isArray(v.reps)&&v.reps.length===3&&new Set(v.reps).size===3&&v.reps.every(r=>integer(r,1,999))))&&(v.weight===undefined||finite(v.weight,0,10000))&&(v.setPlan===undefined||setPlanValid(v.setPlan));
 const dayOverridesValid=o=>o===undefined||(o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).every(id=>text(id)&&!['__proto__','constructor','prototype'].includes(id)&&overrideValue(o[id])));
 const daySkipValid=s=>s===undefined||(Array.isArray(s)&&s.every(text)&&new Set(s).size===s.length);
 const dailyPicks=p=>p.daily===undefined||!!(p.daily&&typeof p.daily==='object'&&DATE_KEY.test(p.daily.date)&&Array.isArray(p.daily.ids)&&p.daily.ids.every(text)&&new Set(p.daily.ids).size===p.daily.ids.length&&dayOverridesValid(p.daily.overrides)&&daySkipValid(p.daily.skipFixed));
@@ -160,6 +161,7 @@ export function applyDayPlan(d,plan,{ids=[],overrides={},skipFixed=[]}={},now=Da
   if(value.target!==undefined)next.target=value.target;
   if(value.reps!==undefined)next.reps=[...value.reps];
   if(value.weight!==undefined)next.weight=value.weight;
+  if(value.setPlan!==undefined)next.setPlan=value.setPlan.map(set=>({...set}));
   if(Object.keys(next).length)clean[id]=next;
  }
  if(list.length||Object.keys(clean).length||skipped.length)plan.daily={date:dayKey(now),ids:list,...(skipped.length?{skipFixed:skipped}:{}),...(Object.keys(clean).length?{overrides:clean}:{})};else delete plan.daily;

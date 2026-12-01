@@ -138,3 +138,5 @@
 .ai-day-groups{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
 .ai-day-groups button{border:1px solid var(--line);border-radius:100px;padding:9px 13px;min-height:40px;font-size:14px;color:var(--muted)}
 .ai-day-groups button.selected{background:var(--accent);color:var(--dark);border-color:var(--accent)}
+.ai-day-sets{display:grid;gap:4px;margin:6px 0}
+.ai-day-sets span{font-size:13px;color:var(--muted)}

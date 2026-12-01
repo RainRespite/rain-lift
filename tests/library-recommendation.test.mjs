@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {initial,exercise,putLibraryExercise,validate,start,todayExercises,dailyExercises,applyDayPlan,pickDailyExercises,daySkipFixed,restoreDayFixed,clearDaySkipFixed,clearDayOverrides,dayKey} from '../dist/data.js';
 import {parseLibraryRecommendation,parseDayRecommendation,reconcileDayDraft,readDayDraft,writeDayDraft,dayApplyPayload} from '../dist/ai-day.js';
-import {dayPlanPayload,messagesForDayPlan} from '../dist/ai-context.js';
+import {messagesForDayPlan} from '../dist/ai-context.js';
 
 const NOW=Date.now();
 class Memory{
@@ -84,17 +84,18 @@ test('low readiness never increases a library weight',()=>{
 test('plan mode sends today\'s picks to the AI and pre-includes them in the draft',()=>{
  const {d,plan,a,b,press,fly}=fixture();
  pickDailyExercises(d,plan,[press.id,fly.id],NOW);
- const payload=dayPlanPayload(plan,[press,fly]);
- assert.deepEqual(payload.today.map(item=>item.id),[press.id,fly.id]);
- const messages=messagesForDayPlan({context:'训练简报',plan,today:[press,fly]});
+ const selected=[a,b,press,fly];
+ const messages=messagesForDayPlan({data:{exercises:selected.map(e=>({id:e.id,name:e.name}))}});
  assert.ok(JSON.stringify(messages).includes(press.name));
- const draft=parseDayRecommendation(json({summary:'含今日已选',exercises:[{id:a.id},{id:b.id}]}),plan,{now:NOW,today:[press,fly]});
+ const draft=parseDayRecommendation(json({summary:'含今日已选',exercises:[{id:a.id,trend:'stable',sets:[{index:1,type:'working',weight:a.weight,reps:8,rest:120}],why:'数据 [数据]',next:'下次加'}]}),plan,{now:NOW,selected});
  assert.deepEqual(draft.exercises.map(row=>row.id),[a.id,b.id,press.id,fly.id]);
- assert.equal(draft.exercises.find(row=>row.id===press.id).why,'今日已选');
+ assert.equal(draft.exercises.find(row=>row.id===press.id).trend,'insufficient');
+ assert.equal(draft.exercises.find(row=>row.id===a.id).setPlan.length,1);
  const apply=dayApplyPayload(draft);
  assert.deepEqual(apply.ids,[press.id,fly.id]);
  applyDayPlan(d,plan,apply,NOW);
  assert.deepEqual(dailyExercises(d,plan,NOW).map(item=>item.id),[press.id,fly.id]);
+ assert.ok(plan.daily.overrides[a.id].setPlan);
  validate(d);
 });
 

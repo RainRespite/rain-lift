@@ -126,10 +126,10 @@ try {
       window.__aiBodies.push(body);
       const user=(body.messages??[]).map(message=>message.content??'').join('\\n');
       let content='简短回答：保持 42.5kg，做 3 组。';
-      if(user.includes('<plan>')){
-        const db=JSON.parse(localStorage.getItem('rainlift.web.v2'));
-        const fixed=(db.plans[0].exercises??[]).filter(item=>!item.optional).map(item=>item.id);
-        content=JSON.stringify({summary:'计划模式含今日已选',exercises:fixed.map(id=>({id,sets:3,reps:[8,10,12],weight:40,why:'测试'}))});
+      if(user.includes('<data>')){
+        const match=user.match(/<data>\\n([\\s\\S]*?)\\n<\\/data>/);
+        let data={exercises:[]};try{data=match?JSON.parse(match[1]):data;}catch{}
+        content=JSON.stringify({summary:'逐组计划',planWhy:'容量与恢复平衡',exercises:(data.exercises??[]).map(item=>({id:item.id,trend:'stable',sets:[{index:1,type:'working',weight:item.defaultWeight,reps:item.repRange?.[0]??8,rest:150},{index:2,type:'working',weight:item.defaultWeight,reps:item.repRange?.[0]??8,rest:150}],why:'最近 40kg×10 [数据] [经验]',next:'全部达标再加一个步进'}))});
       }else if(user.includes('<candidates>')){
         const db=JSON.parse(localStorage.getItem('rainlift.web.v2'));
         const picks=(db.library??[]).filter(item=>item.group==='胸').slice(0,2);
@@ -147,23 +147,24 @@ try {
   log('== Rain Lift v2.3.0 动作库推荐核验（iPhone 390×844 视口，' + await evaluate('return navigator.userAgent') + ' headless）==');
   log('入口：' + PAGE + '（预置胸计划 2 个固定动作、2 个库动作、1 条库动作历史与假 AI 响应）');
 
-  log('\n[1] 计划模式把今天已选动作一并发送');
+  log('\n[1] 计划模式发送逐组历史并返回逐组推荐');
   await clickText('[data-action="nav"][data-view="today"]', '训练');
   await clickText('[data-action="day-open"]', '今日训练');
   await waitFor('return document.querySelector("main").innerText.includes("AI 今日推荐")', '今日推荐卡片');
-  log('默认选中按动作库：' + await evaluate('return document.querySelector("[data-action=ai-day-mode][data-mode=library]")?.classList.contains("selected")'));
+  log('头部显示今日已选：' + await evaluate('return document.querySelector("main").innerText.includes("今日已选 2")'));
   await clickText('[data-action="ai-day-mode"]', '按计划');
   log('按计划头部显示今日已选：' + await evaluate('return document.querySelector("main").innerText.includes("今日已选 2")'));
   await clickText('[data-action="ai-day-generate"]', 'AI 生成今日推荐');
-  await waitFor('return document.querySelector("main").innerText.includes("计划模式含今日已选")', '计划模式推荐');
+  await waitFor('return document.querySelector("main").innerText.includes("逐组计划")', '逐组推荐生成');
   const planDraft = await evaluate(`return JSON.parse(localStorage.getItem('rainlift.ai.day.v1'))`);
-  log('计划模式草稿：' + planDraft.exercises.map(row => row.name + ' ' + row.sets + '组').join('、'));
-  log('包含今日已选两个库动作：' + ['哑铃飞鸟', '绳索夹胸'].every(name => planDraft.exercises.some(row => row.name === name)));
+  log('计划模式草稿：' + planDraft.exercises.map(row => row.name + ' ' + (row.setPlan?.length ?? 0) + '组').join('、'));
+  log('每个动作都有逐组推荐：' + planDraft.exercises.every(row => Array.isArray(row.setPlan) && row.setPlan.length));
+  log('页面显示逐组休息：' + await evaluate('return document.querySelector("main").innerText.includes("休息 150s")'));
   const planBodies = await evaluate('return window.__aiBodies');
-  const planText = (planBodies.find(body => JSON.stringify(body).includes('<plan>'))?.messages ?? []).map(message => message.content ?? '').join('\n');
-  log('请求含 today 候选：' + planText.includes('"today"'));
+  const planText = (planBodies.find(body => JSON.stringify(body).includes('<data>'))?.messages ?? []).map(message => message.content ?? '').join('\n');
+  log('请求含 data 与逐组历史：' + (planText.includes('<data>') && planText.includes('"recent"')));
   log('请求含今日已选名称：' + (planText.includes('哑铃飞鸟') && planText.includes('绳索夹胸')));
-  await shot('01-plan-today');
+  await shot('01-plan-sets');
   await clickText('[data-action="ai-day-clear"]', '清除推荐');
 
   log('\n[2] 动作库模式入口');

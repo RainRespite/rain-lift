@@ -16,7 +16,37 @@ function balancedWeight(value,suggestion){
  return value<low||value>high?suggestion.weight:value;
 }
 
-export function parseDayRecommendation(text,plan,{now=Date.now(),evidence={},science=null,today=[]}={}){
+const SET_TYPES=['working','warmup','drop','failure'];
+const TRENDS=['progressing','stable','plateau','declining','insufficient'];
+function validSetPlan(value,exercise,lastWorking){
+ if(!Array.isArray(value)||!value.length||value.length>8)return null;
+ const step=Number.isFinite(exercise.step)&&exercise.step>=.01?exercise.step:null,out=[];
+ for(const [index,set] of value.entries()){
+  if(!set||typeof set!=='object')return null;
+  const type=SET_TYPES.includes(set.type)?set.type:'working';
+  let weight=validWeight(set.weight)?set.weight:null;
+  if(weight===null)return null;
+  if((type==='working'||type==='failure')&&lastWorking!=null){
+   const low=step?Math.max(0,lastWorking-2*step):lastWorking*0.9,
+    high=step?Math.min(10000,lastWorking+2*step):lastWorking*1.1;
+   if(weight<low||weight>high)weight=lastWorking;
+  }
+  if(!(Number.isInteger(set.reps)&&set.reps>=1&&set.reps<=999))return null;
+  let rest=null;
+  if(set.rest!=null){
+   if(!(Number.isInteger(set.rest)&&set.rest>=15&&set.rest<=3600))return null;
+   rest=set.rest;
+  }
+  out.push({index:index+1,type,weight,reps:set.reps,rest,...(typeof set.note==='string'&&set.note.trim()?{note:cleanText(set.note,30)}:{})});
+ }
+ return out;
+}
+function defaultSetPlan(exercise){
+ const count=Math.min(8,Math.max(1,Number.isInteger(exercise.target)?exercise.target:3));
+ return Array.from({length:count},(_,index)=>({index:index+1,type:'working',weight:exercise.weight,reps:exercise.reps[1]??exercise.reps[0],rest:exercise.rest}));
+}
+
+export function parseDayRecommendation(text,plan,{now=Date.now(),evidence={},science=null,today=[],detail=null,selected=null}={}){
  if(!plan)throw Error('找不到这个计划。');
  const fixed=planFixedExercises(plan),optional=planOptionalExercises(plan),
   fixedIDs=new Set(fixed.map(e=>e.id)),optionalIDs=new Set(optional.map(e=>e.id)),
@@ -38,26 +68,52 @@ export function parseDayRecommendation(text,plan,{now=Date.now(),evidence={},sci
   if(!byID.has(id)||seen.has(id)){ignored++;continue;}
   seen.add(id);given.set(id,item);
  }
- const rows=[...fixed.map(e=>[e,true]),...optional.map(e=>[e,false]),...extras.map(e=>[e,false])].map(([e,isFixed])=>{
-  const item=given.get(e.id),suggestion=hints?.[e.id]?.suggest,isToday=todayIDs.has(e.id);
-  if(!item&&!isFixed&&!isToday)return null;
-  const askedSets=validSets(item?.sets)?item.sets:null,askedWeight=validWeight(item?.weight)?item.weight:null;
-  let sets=askedSets??suggestion?.sets??e.target,setsAdjusted=false;
-  if(suggestion&&askedSets!=null&&(askedSets<suggestion.sets-1||askedSets>suggestion.sets+1)){sets=suggestion.sets;setsAdjusted=true;}
-  if(sets>12){sets=suggestion?.sets??Math.min(e.target,12);setsAdjusted=true;}
-  const weight=balancedWeight(askedWeight??suggestion?.weight??e.weight,suggestion),weightAdjusted=askedWeight!=null&&weight!==askedWeight;
-  return {
-   id:e.id,name:e.name,unit:e.unit,fixed:isFixed,
-   source:isFixed?'fixed':optionalIDs.has(e.id)?'plan':'library',
-   sets,
-   reps:validReps(item?.reps)?[...item.reps]:[...e.reps],
-   weight,
-   why:(setsAdjusted||weightAdjusted?cleanText(suggestion?.basis,40):'')||cleanText(item?.why,40)||(isFixed?(cleanText(suggestion?.basis,40)||'按计划保留'):(isToday?'今日已选':'')),include:true
-  };
- }).filter(Boolean);
+ const lastWorkingOf=id=>{
+  for(const row of detail?.[id]?.recent??[]){
+   const work=(row.sets??[]).filter(set=>set.type==='working'||set.type==='failure');
+   if(work.length)return work.at(-1).weight;
+  }
+  return null;
+ };
+ let rows;
+ if(Array.isArray(selected)&&selected.length){
+  rows=selected.map(e=>{
+   const item=given.get(e.id),isFixed=fixedIDs.has(e.id),lastWorking=lastWorkingOf(e.id);
+   let setPlan=Array.isArray(item?.sets)?validSetPlan(item.sets,e,lastWorking):null;
+   let trend=TRENDS.includes(item?.trend)?item.trend:'stable';
+   let why=cleanText(item?.why,60);
+   const next=cleanText(item?.next,60);
+   if(!setPlan){setPlan=defaultSetPlan(e);trend='insufficient';why=why||'AI 未返回该动作，沿用默认 [数据]';}
+   const working=setPlan.filter(set=>set.type==='working'||set.type==='failure');
+   return {
+    id:e.id,name:e.name,unit:e.unit,fixed:isFixed,
+    source:isFixed?'fixed':optionalIDs.has(e.id)?'plan':'library',
+    sets:working.length||setPlan.length,reps:[...e.reps],weight:working[0]?.weight??e.weight,
+    setPlan,trend,why,next,include:true
+   };
+  });
+ }else{
+  rows=[...fixed.map(e=>[e,true]),...optional.map(e=>[e,false]),...extras.map(e=>[e,false])].map(([e,isFixed])=>{
+   const item=given.get(e.id),suggestion=hints?.[e.id]?.suggest,isToday=todayIDs.has(e.id);
+   if(!item&&!isFixed&&!isToday)return null;
+   const askedSets=validSets(item?.sets)?item.sets:null,askedWeight=validWeight(item?.weight)?item.weight:null;
+   let sets=askedSets??suggestion?.sets??e.target,setsAdjusted=false;
+   if(suggestion&&askedSets!=null&&(askedSets<suggestion.sets-1||askedSets>suggestion.sets+1)){sets=suggestion.sets;setsAdjusted=true;}
+   if(sets>12){sets=suggestion?.sets??Math.min(e.target,12);setsAdjusted=true;}
+   const weight=balancedWeight(askedWeight??suggestion?.weight??e.weight,suggestion),weightAdjusted=askedWeight!=null&&weight!==askedWeight;
+   return {
+    id:e.id,name:e.name,unit:e.unit,fixed:isFixed,
+    source:isFixed?'fixed':optionalIDs.has(e.id)?'plan':'library',
+    sets,
+    reps:validReps(item?.reps)?[...item.reps]:[...e.reps],
+    weight,
+    why:(setsAdjusted||weightAdjusted?cleanText(suggestion?.basis,40):'')||cleanText(item?.why,40)||(isFixed?(cleanText(suggestion?.basis,40)||'按计划保留'):(isToday?'今日已选':'')),include:true
+   };
+  }).filter(Boolean);
+ }
  if(!rows.length)throw Error('AI 没有给出可用的动作，请重试。');
  const draft={format:'rainlift-ai-day',version:1,planID:plan.id,date:dayKey(now),createdAt:now,
-  summary:cleanText(data.summary,60)||'今日训练推荐',exercises:rows,ignored};
+  summary:cleanText(data.summary,60)||'今日训练推荐',planWhy:cleanText(data.planWhy,80),exercises:rows,ignored};
  if(science)applyDayScience(draft,science,plan,{now});
  return draft;
 }
@@ -176,7 +232,7 @@ export function dayApplyPayload(draft){
  const included=draft.exercises.filter(e=>e.fixed||e.include!==false),overrides={},
   chosen=new Set(included.map(e=>e.id)),
   skipFixed=draft.mode==='library'?[...new Set(draft.skipFixed??[])].filter(id=>!chosen.has(id)):[];
- for(const e of included)overrides[e.id]={target:e.sets,reps:[...e.reps],weight:e.weight};
+ for(const e of included)overrides[e.id]={target:e.sets,reps:[...e.reps],weight:e.weight,...(Array.isArray(e.setPlan)&&e.setPlan.length?{setPlan:e.setPlan.map(set=>({...set}))}:{})};
  return {ids:included.filter(e=>!e.fixed).map(e=>e.id),overrides,...(skipFixed.length?{skipFixed}:{})};
 }
 
@@ -188,9 +244,16 @@ export function toggleDayExercise(draft,id){
  return draft;
 }
 
-export function updateDayExercise(draft,id,{sets,reps,weight}){
+export function updateDayExercise(draft,id,{sets,reps,weight,setPlan}){
  const row=draft.exercises.find(e=>e.id===id);
  if(!row)throw Error('找不到这个推荐动作。');
+ if(setPlan!==undefined){
+  if(!Array.isArray(setPlan)||!setPlan.length||setPlan.length>8||!setPlan.every(set=>set&&validWeight(set.weight)&&Number.isInteger(set.reps)&&set.reps>=1&&set.reps<=999&&(set.rest===null||set.rest===undefined||(Number.isInteger(set.rest)&&set.rest>=15&&set.rest<=3600))))throw Error('逐组推荐格式不正确。');
+  row.setPlan=setPlan.map((set,index)=>({...set,rest:set.rest===undefined?null:set.rest,index:index+1}));
+  const working=row.setPlan.filter(set=>set.type==='working'||set.type==='failure');
+  row.sets=working.length||row.setPlan.length;
+  row.weight=working[0]?.weight??row.weight;
+ }
  if(sets!==undefined){
   if(!validSets(sets))throw Error('组数需要 1–99 之间的整数。');
   row.sets=sets;

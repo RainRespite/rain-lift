@@ -1,18 +1,19 @@
 == Rain Lift v2.3.0 动作库推荐核验（iPhone 390×844 视口，Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36 headless）==
 入口：http://127.0.0.1:8772/dist/index.html（预置胸计划 2 个固定动作、2 个库动作、1 条库动作历史与假 AI 响应）
 
-[1] 计划模式把今天已选动作一并发送
+[1] 计划模式发送逐组历史并返回逐组推荐
 点击「训练」
 点击「今日训练」
-默认选中按动作库：true
+头部显示今日已选：true
 点击「按计划」
 按计划头部显示今日已选：true
 点击「AI 生成今日推荐」
-计划模式草稿：器械卧推 3组、器械上胸 3组、哑铃飞鸟 3组、绳索夹胸 3组
-包含今日已选两个库动作：true
-请求含 today 候选：true
+计划模式草稿：器械卧推 2组、器械上胸 2组、哑铃飞鸟 3组、绳索夹胸 3组
+每个动作都有逐组推荐：true
+页面显示逐组休息：true
+请求含 data 与逐组历史：true
 请求含今日已选名称：true
-screenshot → qa/v2.3.0/browser/01-plan-today.png
+screenshot → qa/v2.3.0/browser/01-plan-sets.png
 点击「清除推荐」
 
 [2] 动作库模式入口

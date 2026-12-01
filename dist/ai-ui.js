@@ -1,9 +1,11 @@
 import {AI_KEY_MAX,AI_MODELS,clearAISettings,maskKey,readAIChat,readAISettings,streamChat,testConnection,writeAIChat,writeAISettings} from './ai-client.js?v=2.3.0';
-import {ANALYZE_REQUEST,SCIENCE_REFERENCES,TRAINING_PRINCIPLES,buildReportForAI,dayPlanPayload,libraryCandidatesPayload,messagesForAI,messagesForDayPlan,messagesForLibraryDay} from './ai-context.js?v=2.3.0';
+import {ANALYZE_REQUEST,SCIENCE_REFERENCES,TRAINING_PRINCIPLES,buildReportForAI,libraryCandidatesPayload,messagesForAI,messagesForDayPlan,messagesForLibraryDay} from './ai-context.js?v=2.3.0';
 import {buildChatBrief,buildDayBrief} from './ai-brief.js?v=2.3.0';
+import {buildDayDetail} from './ai-plan.js?v=2.3.0';
 import {clearDayDraft,dayApplyPayload,parseDayRecommendation,parseLibraryRecommendation,readDayDraft,toggleDayExercise,updateDayExercise,writeDayDraft} from './ai-day.js?v=2.3.0';
-import {buildDayScience} from './training-science.js?v=2.3.0';
-import {dailyExercises,exerciseGroupLabel,libraryExercises,usedExerciseGroups} from './data.js?v=2.3.0';
+import {buildDayScience,readiness,weeklyVolume} from './training-science.js?v=2.3.0';
+import {dailyExercises,dayKey,exerciseGroupLabel,libraryExercises,todayExercises,usedExerciseGroups} from './data.js?v=2.3.0';
+import {getExerciseLoadType} from './exercise-meta.js?v=2.3.0';
 
 // The AI tab is read-only: it never writes training, health, metadata or plans.
 // The report is generated locally and only leaves the device after an explicit send.
@@ -247,7 +249,7 @@ export function createAIUI({storage,training,trainingError=()=>null,reportInputs
   const current=settings(),draft=readDayDraft(storage,plan,{training:training()}),running=dayRun?.planID===plan.id;
   const groups=libraryGroups(),
    optionalCount=(plan?.exercises??[]).filter(exercise=>exercise.optional).length,
-   mode=draft?(draft.mode==='library'?'library':'plan'):(dayMode||(optionalCount?'plan':(groups.length?'library':'plan'))),
+   mode=draft?(draft.mode==='library'?'library':'plan'):(dayMode||'plan'),
    todayPicks=(()=>{try{return dailyExercises(training(),plan);}catch{return [];}})();
   if(!dayGroup||!groups.includes(dayGroup)){
    const preferred=exerciseGroupLabel(plan?.exercises?.[0]);
@@ -292,9 +294,10 @@ export function createAIUI({storage,training,trainingError=()=>null,reportInputs
  }
 
  function dayRow(plan,row){
-  const values=`${row.sets} 组 × ${row.reps.join('/')} 次 · ${numberText(row.weight)} ${esc(row.unit)}`,
+  const setTypeLabel={working:'工作',warmup:'热身',drop:'递减',failure:'力竭'},
+   setLines=row.setPlan?.length?`<div class="ai-day-sets">${row.setPlan.map(set=>`<span>${set.index}. ${setTypeLabel[set.type]??set.type} ${numberText(set.weight)}${esc(row.unit)}×${set.reps}${set.rest?` · 休息 ${set.rest}s`:''}${set.note?` · ${esc(set.note)}`:''}</span>`).join('')}</div>`:`<p class="ai-day-values">${row.sets} 组 × ${row.reps.join('/')} 次 · ${numberText(row.weight)} ${esc(row.unit)}</p>`,
    badge=row.source==='library'?'动作库':row.fixed?'固定':'当日选';
-  return `<div class="ai-day-row${row.include===false?' off':''}"><div class="row"><b>${esc(row.name)}</b><span class="badge">${badge}</span></div><p class="ai-day-values">${values}</p>${row.why?`<p class="footnote">${esc(row.why)}</p>`:''}<div class="mini-actions">${row.fixed?'':`<button data-action="ai-day-toggle" data-plan="${esc(plan.id)}" data-id="${esc(row.id)}">${row.include===false?'加入今天':'今天不练'}</button>`}<button data-action="ai-day-edit" data-plan="${esc(plan.id)}" data-id="${esc(row.id)}">调整组次/重量</button></div></div>`;
+  return `<div class="ai-day-row${row.include===false?' off':''}"><div class="row"><b>${esc(row.name)}</b><span class="badge">${badge}${row.trend?` · ${esc(row.trend)}`:''}</span></div>${setLines}${row.why?`<p class="footnote">${esc(row.why)}</p>`:''}${row.next?`<p class="footnote">下次：${esc(row.next)}</p>`:''}<div class="mini-actions">${row.fixed?'':`<button data-action="ai-day-toggle" data-plan="${esc(plan.id)}" data-id="${esc(row.id)}">${row.include===false?'加入今天':'今天不练'}</button>`}<button data-action="ai-day-edit" data-plan="${esc(plan.id)}" data-id="${esc(row.id)}">调整组次/重量</button></div></div>`;
  }
 
  function dayGenerate(plan,button={}){
@@ -311,17 +314,35 @@ export function createAIUI({storage,training,trainingError=()=>null,reportInputs
    dayMode='library';dayGroup=draft.group||dayGroup;dayCount=draft.count||dayCount;
   }else if(draft)dayMode='plan';
   if(dayMode==='library'){dayGenerateLibrary(plan,current);return;}
-  const info=dayContext();
-  if(info.error){dayError=info.error;render();return;}
-  const today=(()=>{try{return dailyExercises(training(),plan);}catch{return [];}})();
-  let science=null;
-  try{
-   const inputs=reportInputs(),extra=today.filter(exercise=>!plan.exercises.some(item=>item.id===exercise.id)),
-    sciencePlan=extra.length?{...plan,exercises:[...plan.exercises,...extra]}:plan;
-   science=buildDayScience(training(),sciencePlan,{health:inputs?.health??null,metadata:inputs?.metadata??null});
-  }
-  catch(error){dayError=error.message||'无法读取最近表现';render();return;}
-  ensureConsent(current,()=>startDay(plan,current,info,science,today),{label:'当前计划的动作清单、今天已选动作、最近表现与周容量规则',preview:`<plan>\n${JSON.stringify(dayPlanPayload(plan,today))}\n</plan>\n\n<evidence>\n${JSON.stringify(evidenceForAI(science))}\n</evidence>\n\n<rules>\n${JSON.stringify(rulesFor(science))}\n</rules>`,scope:'day',info});
+  let selected=[];
+  try{selected=todayExercises(training(),plan);}
+  catch(error){dayError=error.message||'无法读取今天动作';render();return;}
+  if(!selected.length){toast('今天还没有动作：先勾选当日动作或从动作库添加');return;}
+  const detail=buildDayDetail(training(),selected,{now:Date.now()}),data=dayDataFor(selected,detail);
+  ensureConsent(current,()=>startDay(plan,current,data,detail,selected),{label:'今日已选动作的最近 5 次逐组记录、身体档案、本周组数与恢复状态',preview:`<data>\n${JSON.stringify(data)}\n</data>`,scope:'day',info:data});
+ }
+
+ function dayDataFor(selected,detail){
+  const now=Date.now(),data=training(),inputs=reportInputs(),volume=weeklyVolume(data,{now}),groups={},profileData=profile()??{};
+  for(const e of selected){const group=exerciseGroupLabel(e);if(group&&!Object.hasOwn(groups,group))groups[group]=volume.groups[group]?.sets??0;}
+  return {
+   date:dayKey(now),
+   profile:{bodyWeightKg:profileData.current?.weightKg??null},
+   preferences:{includeWarmup:false},
+   weeklyVolume:groups,
+   readiness:readiness(inputs?.health??null,{now}),
+   exercises:selected.map(e=>{
+    const item=detail[e.id]??{recent:[],lastTrainedHoursAgo:null},
+     loadType=getExerciseLoadType(data,e,inputs?.metadata??null);
+    return {
+     id:e.id,name:e.name,group:exerciseGroupLabel(e),unit:e.unit,
+     loadMode:loadType==='bodyweight'?'bodyweight_plus_extra':(loadType==='unknown'?'external':loadType),
+     step:e.step,defaultWeight:e.weight,repRange:[Math.min(...e.reps),Math.max(...e.reps)],
+     defaultTarget:e.target,defaultRest:e.rest,
+     lastTrainedHoursAgo:item.lastTrainedHoursAgo,recent:item.recent
+    };
+   })
+  };
  }
 
  function dayGenerateLibrary(plan,current){
@@ -337,15 +358,15 @@ export function createAIUI({storage,training,trainingError=()=>null,reportInputs
   ensureConsent(current,()=>startLibrary(plan,current,info,science,dayGroup,candidates,dayCount),{label:'动作库候选动作、最近表现、周容量与恢复规则',preview,scope:'day',info});
  }
 
- async function startDay(plan,current,info,science,today=[]){
+ async function startDay(plan,current,data,detail,selected){
   if(dayRun)return;
   dayError='';
   const controller=new AbortController();
   dayRun={planID:plan.id,controller};
   render();
   try{
-   const result=await streamChat({apiKey:current.apiKey,model:current.model,messages:messagesForDayPlan({context:info.text,plan,today,evidence:evidenceForAI(science),rules:rulesFor(science)}),signal:controller.signal,maxTokens:1200,timeoutMs:120000});
-   const draft=parseDayRecommendation(result.text,plan,{science,today});
+   const result=await streamChat({apiKey:current.apiKey,model:current.model,messages:messagesForDayPlan({data}),signal:controller.signal,maxTokens:1600,timeoutMs:120000});
+   const draft=parseDayRecommendation(result.text,plan,{detail,selected,now:Date.now()});
    writeDayDraft(storage,draft);
    toast('今日推荐已生成，可调整后采用');
   }catch(error){
@@ -400,6 +421,21 @@ export function createAIUI({storage,training,trainingError=()=>null,reportInputs
   if(!draft)return;
   const row=draft.exercises.find(exercise=>exercise.id===id);
   if(!row){toast('找不到这个推荐动作');return;}
+  if(Array.isArray(row.setPlan)&&row.setPlan.length){
+   showDialog('调整逐组推荐',`<p class="muted">${esc(row.name)} · ${esc(row.unit)}</p>${row.setPlan.map((set,index)=>`<div class="form-grid three"><label>组${index+1} 重量<input name="w${index}" type="number" inputmode="decimal" min="0" max="10000" step="any" value="${set.weight}" required></label><label>次数<input name="r${index}" type="number" inputmode="numeric" min="1" max="999" value="${set.reps}" required></label><label>休息秒<input name="s${index}" type="number" inputmode="numeric" min="15" max="3600" value="${set.rest??''}"></label></div>`).join('')}<p class="footnote">只影响今天，不改固定计划。修改后需再次点「采用为今日计划」。</p>`,fd=>{
+    const setPlan=row.setPlan.map((set,index)=>{
+     const restRaw=String(fd.get('s'+index)??'').trim();
+     return {...set,weight:Number(String(fd.get('w'+index)??'').trim()),reps:Number(String(fd.get('r'+index)??'').trim()),rest:restRaw===''?null:Number(restRaw)};
+    });
+    try{
+     updateDayExercise(draft,id,{setPlan});
+     delete draft.appliedAt;
+     writeDayDraft(storage,draft);
+     query('#modal').close();render();
+    }catch(error){toast(error.message);}
+   });
+   return;
+  }
   showDialog('调整今日推荐',`<p class="muted">${esc(row.name)} · ${esc(row.unit)}</p><div class="form-grid"><label>组数<input name="sets" type="number" inputmode="numeric" min="1" max="99" value="${row.sets}" required></label><label>重量<input name="weight" type="number" inputmode="decimal" min="0" max="10000" step="any" value="${row.weight}" required></label></div><div class="form-grid three">${row.reps.map((reps,index)=>`<label>次数 ${index+1}<input name="r${index}" type="number" inputmode="numeric" min="1" max="999" value="${reps}" required></label>`).join('')}</div><p class="footnote">只影响今天，不改固定计划。修改后需再次点「采用为今日计划」。</p>`,fd=>{
    const rawSets=String(fd.get('sets')??'').trim(),rawWeight=String(fd.get('weight')??'').trim(),reps=[0,1,2].map(index=>Number(fd.get('r'+index)));
    if(!rawSets||!rawWeight){toast('组数和重量不能为空');return;}

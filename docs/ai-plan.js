@@ -34,6 +34,48 @@ function compactSets(sets, mode) {
   }));
 }
 
+function detailSet(set, mode) {
+  const effort = set.performance?.effort;
+  return {
+    type: set.performance?.setType ?? 'working',
+    weight: mode === 'bodyweight_plus_extra' ? extraOf(set) : weightOf(set),
+    reps: set.reps,
+    rpe: effort && Number.isFinite(effort.rpe) ? effort.rpe : null,
+    rest: Number.isFinite(set.rest) ? set.rest : null
+  };
+}
+
+// Full per-set history for the day planner: up to five recent sessions per
+// exercise with set type, weight, reps, RPE and recorded rest.
+export function buildDayDetail(training, exercises, {now = Date.now(), lookbackDays = EVIDENCE_LOOKBACK_DAYS} = {}) {
+  const result = {};
+  if (!Array.isArray(exercises) || !validDate(now)) return result;
+  const history = [...(training?.history ?? [])]
+    .filter(session => session.ended != null && validDate(session.ended) && session.ended <= now && session.ended >= now - lookbackDays * DAY)
+    .sort((a, b) => b.started - a.started || b.ended - a.ended);
+  for (const exercise of exercises) {
+    if (!exercise || typeof exercise.id !== 'string') continue;
+    const recent = [];
+    for (const session of history) {
+      if (recent.length >= EVIDENCE_SESSIONS) break;
+      for (const movement of session.movements ?? []) {
+        if (movement.exercise?.id !== exercise.id || movement.exercise.unit !== exercise.unit || !Array.isArray(movement.sets)) continue;
+        const sets = movement.sets.filter(set => usableSet(set, now));
+        if (!sets.length) continue;
+        const mode = modeOf(sets);
+        recent.push({date: dateText(session.started), setCount: sets.filter(isEvidenceSet).length, sets: sets.map(set => detailSet(set, mode))});
+        break;
+      }
+    }
+    const last = history.find(session => (session.movements ?? []).some(movement => movement.exercise?.id === exercise.id));
+    result[exercise.id] = {
+      recent,
+      lastTrainedHoursAgo: last ? Math.max(0, Math.round((now - last.started) / 3600000)) : null
+    };
+  }
+  return result;
+}
+
 function fallbackFor(exercise, basis) {
   return {sets: clampSets(exercise.target), weight: exercise.weight, reps: [...exercise.reps], basis: basis || '无可用历史，沿用计划'};
 }
