@@ -1,18 +1,29 @@
 == Rain Lift v2.3.0 动作库推荐核验（iPhone 390×844 视口，Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36 headless）==
 入口：http://127.0.0.1:8772/dist/index.html（预置胸计划 2 个固定动作、2 个库动作、1 条库动作历史与假 AI 响应）
 
-[1] 动作库模式入口
+[1] 计划模式把今天已选动作一并发送
 点击「训练」
 点击「今日训练」
+默认选中按动作库：true
+点击「按计划」
+按计划头部显示今日已选：true
+点击「AI 生成今日推荐」
+计划模式草稿：器械卧推 3组、器械上胸 3组、哑铃飞鸟 3组、绳索夹胸 3组
+包含今日已选两个库动作：true
+请求含 today 候选：true
+请求含今日已选名称：true
+screenshot → qa/v2.3.0/browser/01-plan-today.png
+点击「清除推荐」
+
+[2] 动作库模式入口
 默认模式含按计划按钮：true
-无当日选时默认按动作库：true
 点击「按动作库」
 主类含胸：true
 默认选中胸：true
 数量按钮：2,3,4,5,6
 screenshot → qa/v2.3.0/browser/01-library-panel.png
 
-[2] 生成动作库推荐
+[3] 生成动作库推荐
 点击「AI 从动作库推荐」
 草稿模式：library
 推荐动作：哑铃飞鸟 3组 30kg、绳索夹胸 3组 15kg
@@ -25,7 +36,7 @@ screenshot → qa/v2.3.0/browser/01-library-panel.png
 页面显示动作库徽标：true
 screenshot → qa/v2.3.0/browser/02-library-draft.png
 
-[3] 采用后当天跳过固定动作
+[4] 采用后当天跳过固定动作
 点击「采用为今日计划」
 daily.ids：2
 daily.skipFixed：2
@@ -33,13 +44,13 @@ daily.skipFixed：2
 页面含恢复全部按钮：true
 screenshot → qa/v2.3.0/browser/03-applied-day.png
 
-[4] 开始训练只带库推荐动作
+[5] 开始训练只带库推荐动作
 点击「开始训练」
 本次动作：哑铃飞鸟、绳索夹胸
 不含固定动作：true
 screenshot → qa/v2.3.0/browser/04-training.png
 
-[5] 控制台与布局
-假 AI 请求总数：1
+[6] 控制台与布局
+假 AI 请求总数：2
 Runtime 异常事件：0
 横向溢出：false

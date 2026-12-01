@@ -5,6 +5,7 @@ import {getExerciseLoadType} from './exercise-meta.js?v=2.3.0';
 import {isWorkingSet,performanceDetails} from './performance.js?v=2.3.0';
 
 export const EVIDENCE_LOOKBACK_DAYS = 120;
+export const EVIDENCE_SESSIONS = 5;
 const DAY = 86400000;
 const validWeight = value => Number.isFinite(value) && value >= 0 && value <= 10000;
 const validReps = value => Number.isInteger(value) && value >= 1 && value <= 999;
@@ -89,7 +90,7 @@ export function buildDayEvidence(training, plan, {now = Date.now(), lookbackDays
     if (!exercise || typeof exercise.id !== 'string') continue;
     const recent = [];
     for (const session of history) {
-      if (recent.length >= 3) break;
+      if (recent.length >= EVIDENCE_SESSIONS) break;
       for (const movement of session.movements ?? []) {
         if (movement.exercise?.id !== exercise.id || movement.exercise.unit !== exercise.unit || !Array.isArray(movement.sets)) continue;
         const sets = movement.sets.filter(set => usableSet(set, now));
@@ -101,7 +102,7 @@ export function buildDayEvidence(training, plan, {now = Date.now(), lookbackDays
     }
     const loadType = getExerciseLoadType(training, exercise, metadata);
     result[exercise.id] = {
-      recent: recent.map(row => ({date: row.date, unit: row.unit, mode: row.mode === 'legacy' && loadType === 'external' ? 'external' : row.mode, sets: row.sets})),
+      recent: recent.map(row => ({date: row.date, unit: row.unit, mode: row.mode === 'legacy' && loadType === 'external' ? 'external' : row.mode, setCount: row.working.length, sets: row.sets})),
       suggest: suggestionFor(training, exercise, recent, metadata)
     };
   }

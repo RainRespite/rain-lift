@@ -1,7 +1,7 @@
 import {mkdirSync, writeFileSync, rmSync} from 'node:fs';
 import {spawn} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-import {initial,exercise,putLibraryExercise,start,record,finish} from '../../dist/data.js';
+import {initial,exercise,putLibraryExercise,start,record,finish,dayKey} from '../../dist/data.js';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
@@ -32,6 +32,7 @@ for (const item of training.history[0].movements) for (const set of item.sets) s
 plan.exercises = [fixedA, fixedB];
 putLibraryExercise(training, fly);
 putLibraryExercise(training, cable);
+plan.daily = {date: dayKey(Date.now()), ids: [fly.id, cable.id]};
 const seed = {
   'rainlift.web.v2': JSON.stringify(training),
   'rainlift.ai.settings.v1': JSON.stringify({apiKey: 'sk-local-browser-test', model: 'qwen-flash', consentAt: new Date().toISOString(), dayConsentAt: new Date().toISOString()}),
@@ -125,7 +126,11 @@ try {
       window.__aiBodies.push(body);
       const user=(body.messages??[]).map(message=>message.content??'').join('\\n');
       let content='简短回答：保持 42.5kg，做 3 组。';
-      if(user.includes('<candidates>')){
+      if(user.includes('<plan>')){
+        const db=JSON.parse(localStorage.getItem('rainlift.web.v2'));
+        const fixed=(db.plans[0].exercises??[]).filter(item=>!item.optional).map(item=>item.id);
+        content=JSON.stringify({summary:'计划模式含今日已选',exercises:fixed.map(id=>({id,sets:3,reps:[8,10,12],weight:40,why:'测试'}))});
+      }else if(user.includes('<candidates>')){
         const db=JSON.parse(localStorage.getItem('rainlift.web.v2'));
         const picks=(db.library??[]).filter(item=>item.group==='胸').slice(0,2);
         content=JSON.stringify({summary:'动作库推荐',exercises:picks.map(item=>({id:item.id,sets:3,reps:[8,10,12],weight:item.weight+500,why:'库测试'}))});
@@ -142,12 +147,27 @@ try {
   log('== Rain Lift v2.3.0 动作库推荐核验（iPhone 390×844 视口，' + await evaluate('return navigator.userAgent') + ' headless）==');
   log('入口：' + PAGE + '（预置胸计划 2 个固定动作、2 个库动作、1 条库动作历史与假 AI 响应）');
 
-  log('\n[1] 动作库模式入口');
+  log('\n[1] 计划模式把今天已选动作一并发送');
   await clickText('[data-action="nav"][data-view="today"]', '训练');
   await clickText('[data-action="day-open"]', '今日训练');
   await waitFor('return document.querySelector("main").innerText.includes("AI 今日推荐")', '今日推荐卡片');
+  log('默认选中按动作库：' + await evaluate('return document.querySelector("[data-action=ai-day-mode][data-mode=library]")?.classList.contains("selected")'));
+  await clickText('[data-action="ai-day-mode"]', '按计划');
+  log('按计划头部显示今日已选：' + await evaluate('return document.querySelector("main").innerText.includes("今日已选 2")'));
+  await clickText('[data-action="ai-day-generate"]', 'AI 生成今日推荐');
+  await waitFor('return document.querySelector("main").innerText.includes("计划模式含今日已选")', '计划模式推荐');
+  const planDraft = await evaluate(`return JSON.parse(localStorage.getItem('rainlift.ai.day.v1'))`);
+  log('计划模式草稿：' + planDraft.exercises.map(row => row.name + ' ' + row.sets + '组').join('、'));
+  log('包含今日已选两个库动作：' + ['哑铃飞鸟', '绳索夹胸'].every(name => planDraft.exercises.some(row => row.name === name)));
+  const planBodies = await evaluate('return window.__aiBodies');
+  const planText = (planBodies.find(body => JSON.stringify(body).includes('<plan>'))?.messages ?? []).map(message => message.content ?? '').join('\n');
+  log('请求含 today 候选：' + planText.includes('"today"'));
+  log('请求含今日已选名称：' + (planText.includes('哑铃飞鸟') && planText.includes('绳索夹胸')));
+  await shot('01-plan-today');
+  await clickText('[data-action="ai-day-clear"]', '清除推荐');
+
+  log('\n[2] 动作库模式入口');
   log('默认模式含按计划按钮：' + await evaluate('return [...document.querySelectorAll("[data-action=ai-day-mode]")].some(b=>b.dataset.mode==="plan")'));
-  log('无当日选时默认按动作库：' + await evaluate('return document.querySelector("[data-action=ai-day-mode][data-mode=library]")?.classList.contains("selected")'));
   await clickText('[data-action="ai-day-mode"]', '按动作库');
   await waitFor('return document.querySelector("main").innerText.includes("AI 从动作库推荐")', '动作库生成按钮');
   log('主类含胸：' + await evaluate('return [...document.querySelectorAll("[data-action=ai-day-group]")].some(b=>b.dataset.group==="胸")'));
@@ -155,7 +175,7 @@ try {
   log('数量按钮：' + await evaluate('return [...document.querySelectorAll("[data-action=ai-day-count]")].map(b=>b.dataset.count).join(",")'));
   await shot('01-library-panel');
 
-  log('\n[2] 生成动作库推荐');
+  log('\n[3] 生成动作库推荐');
   await clickText('[data-action="ai-day-generate"]', 'AI 从动作库推荐');
   await waitFor('return document.querySelector("main").innerText.includes("动作库推荐")', '推荐生成');
   const draft = await evaluate(`return JSON.parse(localStorage.getItem('rainlift.ai.day.v1'))`);
@@ -173,7 +193,7 @@ try {
   log('页面显示动作库徽标：' + await evaluate('return document.querySelector("main").innerText.includes("动作库")'));
   await shot('02-library-draft');
 
-  log('\n[3] 采用后当天跳过固定动作');
+  log('\n[4] 采用后当天跳过固定动作');
   await clickText('[data-action="ai-day-apply"]', '采用为今日计划');
   await waitFor('return document.querySelector("main").innerText.includes("今天已跳过的固定动作")', '跳过固定动作区域');
   const daily = await evaluate(`return JSON.parse(localStorage.getItem('rainlift.web.v2')).plans[0].daily`);
@@ -183,7 +203,7 @@ try {
   log('页面含恢复全部按钮：' + await evaluate('return document.querySelector("main").innerText.includes("恢复全部固定动作")'));
   await shot('03-applied-day');
 
-  log('\n[4] 开始训练只带库推荐动作');
+  log('\n[5] 开始训练只带库推荐动作');
   await clickText('[data-action="start"]', '开始训练');
   await waitFor('return document.querySelector("main").innerText.includes("训练")', '训练页');
   const active = await evaluate(`return JSON.parse(localStorage.getItem('rainlift.web.v2')).active.movements.map(m=>m.exercise.name)`);
@@ -191,7 +211,7 @@ try {
   log('不含固定动作：' + !active.some(name => name === '器械卧推' || name === '器械上胸'));
   await shot('04-training');
 
-  log('\n[5] 控制台与布局');
+  log('\n[6] 控制台与布局');
   log('假 AI 请求总数：' + await evaluate('return window.__aiCalls'));
   log('Runtime 异常事件：' + events.filter(method => method === 'Runtime.exceptionThrown').length);
   log('横向溢出：' + await evaluate('return document.documentElement.scrollWidth>window.innerWidth'));

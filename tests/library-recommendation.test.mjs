@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {initial,exercise,putLibraryExercise,validate,start,todayExercises,dailyExercises,applyDayPlan,pickDailyExercises,daySkipFixed,restoreDayFixed,clearDaySkipFixed,clearDayOverrides,dayKey} from '../dist/data.js';
-import {parseLibraryRecommendation,reconcileDayDraft,readDayDraft,writeDayDraft,dayApplyPayload} from '../dist/ai-day.js';
+import {parseLibraryRecommendation,parseDayRecommendation,reconcileDayDraft,readDayDraft,writeDayDraft,dayApplyPayload} from '../dist/ai-day.js';
+import {dayPlanPayload,messagesForDayPlan} from '../dist/ai-context.js';
 
 const NOW=Date.now();
 class Memory{
@@ -78,6 +79,32 @@ test('low readiness never increases a library weight',()=>{
  const science={readiness:{status:'low',reasons:['睡眠 5 小时'],signals:{}},evidence:{[press.id]:{suggest:{sets:3,weight:22.5,baseWeight:20,step:2.5,basis:'最近 20kg×10'}}},groups:{},notes:[]};
  const draft=parseLibraryRecommendation(json({exercises:[{id:press.id,sets:3,reps:[8,10,12],weight:25,why:'冲一把'}]}),plan,{group:'胸',candidates:[press],science,count:3,now:NOW});
  assert.equal(draft.exercises[0].weight,20);
+});
+
+test('plan mode sends today\'s picks to the AI and pre-includes them in the draft',()=>{
+ const {d,plan,a,b,press,fly}=fixture();
+ pickDailyExercises(d,plan,[press.id,fly.id],NOW);
+ const payload=dayPlanPayload(plan,[press,fly]);
+ assert.deepEqual(payload.today.map(item=>item.id),[press.id,fly.id]);
+ const messages=messagesForDayPlan({context:'训练简报',plan,today:[press,fly]});
+ assert.ok(JSON.stringify(messages).includes(press.name));
+ const draft=parseDayRecommendation(json({summary:'含今日已选',exercises:[{id:a.id},{id:b.id}]}),plan,{now:NOW,today:[press,fly]});
+ assert.deepEqual(draft.exercises.map(row=>row.id),[a.id,b.id,press.id,fly.id]);
+ assert.equal(draft.exercises.find(row=>row.id===press.id).why,'今日已选');
+ const apply=dayApplyPayload(draft);
+ assert.deepEqual(apply.ids,[press.id,fly.id]);
+ applyDayPlan(d,plan,apply,NOW);
+ assert.deepEqual(dailyExercises(d,plan,NOW).map(item=>item.id),[press.id,fly.id]);
+ validate(d);
+});
+
+test('an old plan draft picks up today\'s selected library actions on reconcile',()=>{
+ const {d,plan,a,b,press,fly}=fixture();
+ const draft=parseDayRecommendation(json({exercises:[{id:a.id},{id:b.id}]}),plan,{now:NOW});
+ pickDailyExercises(d,plan,[press.id,fly.id],NOW);
+ const reconciled=reconcileDayDraft(draft,plan,{training:d,now:NOW});
+ assert.deepEqual(reconciled.exercises.map(row=>row.id),[a.id,b.id,press.id,fly.id]);
+ assert.equal(reconciled.exercises.at(-1).source,'library');
 });
 
 test('library draft applies with skipped fixed actions and survives reconcile',()=>{

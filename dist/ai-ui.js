@@ -3,7 +3,7 @@ import {ANALYZE_REQUEST,SCIENCE_REFERENCES,TRAINING_PRINCIPLES,buildReportForAI,
 import {buildChatBrief,buildDayBrief} from './ai-brief.js?v=2.3.0';
 import {clearDayDraft,dayApplyPayload,parseDayRecommendation,parseLibraryRecommendation,readDayDraft,toggleDayExercise,updateDayExercise,writeDayDraft} from './ai-day.js?v=2.3.0';
 import {buildDayScience} from './training-science.js?v=2.3.0';
-import {exerciseGroupLabel,libraryExercises,usedExerciseGroups} from './data.js?v=2.3.0';
+import {dailyExercises,exerciseGroupLabel,libraryExercises,usedExerciseGroups} from './data.js?v=2.3.0';
 
 // The AI tab is read-only: it never writes training, health, metadata or plans.
 // The report is generated locally and only leaves the device after an explicit send.
@@ -240,14 +240,15 @@ export function createAIUI({storage,training,trainingError=()=>null,reportInputs
  }
  function evidenceForAI(science){
   const result={};
-  for(const [id,item] of Object.entries(science?.evidence??{}))result[id]={recent:(item.recent??[]).slice(0,2).map(row=>({...row,sets:(row.sets??[]).slice(0,4)})),suggest:item.suggest};
+  for(const [id,item] of Object.entries(science?.evidence??{}))result[id]={recent:(item.recent??[]).slice(0,5),suggest:item.suggest};
   return result;
  }
  function dayCard(plan){
   const current=settings(),draft=readDayDraft(storage,plan,{training:training()}),running=dayRun?.planID===plan.id;
   const groups=libraryGroups(),
    optionalCount=(plan?.exercises??[]).filter(exercise=>exercise.optional).length,
-   mode=draft?(draft.mode==='library'?'library':'plan'):(dayMode||(optionalCount?'plan':(groups.length?'library':'plan')));
+   mode=draft?(draft.mode==='library'?'library':'plan'):(dayMode||(optionalCount?'plan':(groups.length?'library':'plan'))),
+   todayPicks=(()=>{try{return dailyExercises(training(),plan);}catch{return [];}})();
   if(!dayGroup||!groups.includes(dayGroup)){
    const preferred=exerciseGroupLabel(plan?.exercises?.[0]);
    dayGroup=preferred&&groups.includes(preferred)?preferred:groups[0]??'';
@@ -271,8 +272,8 @@ export function createAIUI({storage,training,trainingError=()=>null,reportInputs
    }else{
     body+=modeSwitch;
     if(mode==='plan'){
-     body+=`<p class="footnote">AI 会从本计划的固定和当日选动作中挑选，给出组数、次数和重量；生成后可逐项调整，再采用到今天。</p><button class="primary wide" data-action="ai-day-generate" data-plan="${esc(plan.id)}" data-mode="plan" ${!online()?'disabled':''}>AI 生成今日推荐</button>`;
-     if(!optionalCount)body+=`<p class="footnote">这个计划没有「当日选」动作：AI 只能调整固定动作的组次/重量。想让它有更多选择，可以改用「按动作库」。</p>`;
+     body+=`<p class="footnote">AI 会从本计划的固定、当日选和今天已选动作中挑选，给出组数、次数和重量；生成后可逐项调整，再采用到今天。</p><button class="primary wide" data-action="ai-day-generate" data-plan="${esc(plan.id)}" data-mode="plan" ${!online()?'disabled':''}>AI 生成今日推荐</button>`;
+     if(!optionalCount&&!todayPicks.length)body+=`<p class="footnote">这个计划没有「当日选」动作：AI 只能调整固定动作的组次/重量。想让它有更多选择，可以先用「＋ 从动作库添加当日动作」或改用「按动作库」。</p>`;
     }else if(!groups.length){
      body+=`<p class="footnote">动作库还没有设置主类的动作。先去「动作库」给动作设置主类。</p>`;
     }else{
@@ -286,7 +287,7 @@ export function createAIUI({storage,training,trainingError=()=>null,reportInputs
    }
   }
   const scienceBlock=`<p class="footnote">近 7 天：${esc(mode==='library'?groupVolumeTextForGroup(libScience,selectedGroup):groupVolumeText(planScience))} · 恢复：${esc(readinessLabel(science?.readiness))}</p>${science?.readiness?.status==='low'?`<aside class="warning">${esc(science.readiness.reasons.join('；'))}${mode==='library'?'；今天不加重。':'；今天不加重，可选动作减 1 组。'}</aside>`:''}<details class="ai-settings"><summary>推荐依据（训练科学）</summary><ul>${TRAINING_PRINCIPLES.map(item=>`<li>${esc(item.text)} <span class="muted">（${esc(item.source)}）</span></li>`).join('')}</ul><p class="footnote">参考：${SCIENCE_REFERENCES.map(esc).join('；')}。这些是通用训练原则，不构成医疗或康复建议。</p></details>`;
-  const countLabel=draft?(draft.mode==='library'?`动作库 · ${draft.group||''}`:(optionalCount?`${optionalCount} 个当日选`:'仅固定')):(mode==='library'?`${selectedGroup||'未选主类'} · 库动作`:(optionalCount?`${optionalCount} 个当日选`:'仅固定'));
+  const countLabel=draft?(draft.mode==='library'?`动作库 · ${draft.group||''}`:(todayPicks.length?`今日已选 ${todayPicks.length}`:(optionalCount?`${optionalCount} 个当日选`:'仅固定'))):(mode==='library'?`${selectedGroup||'未选主类'} · 库动作`:(todayPicks.length?`今日已选 ${todayPicks.length}`:(optionalCount?`${optionalCount} 个当日选`:'仅固定')));
   return `<section class="ai-day-card"><div class="row section-heading"><h2>AI 今日推荐</h2><span class="count">${countLabel}</span></div>${scienceBlock}${body}</section>`;
  }
 
@@ -312,10 +313,15 @@ export function createAIUI({storage,training,trainingError=()=>null,reportInputs
   if(dayMode==='library'){dayGenerateLibrary(plan,current);return;}
   const info=dayContext();
   if(info.error){dayError=info.error;render();return;}
+  const today=(()=>{try{return dailyExercises(training(),plan);}catch{return [];}})();
   let science=null;
-  try{const inputs=reportInputs();science=buildDayScience(training(),plan,{health:inputs?.health??null,metadata:inputs?.metadata??null});}
+  try{
+   const inputs=reportInputs(),extra=today.filter(exercise=>!plan.exercises.some(item=>item.id===exercise.id)),
+    sciencePlan=extra.length?{...plan,exercises:[...plan.exercises,...extra]}:plan;
+   science=buildDayScience(training(),sciencePlan,{health:inputs?.health??null,metadata:inputs?.metadata??null});
+  }
   catch(error){dayError=error.message||'无法读取最近表现';render();return;}
-  ensureConsent(current,()=>startDay(plan,current,info,science),{label:'当前计划的动作清单（动作、组数、次数、重量）、最近表现与周容量规则',preview:`<plan>\n${JSON.stringify(dayPlanPayload(plan))}\n</plan>\n\n<evidence>\n${JSON.stringify(evidenceForAI(science))}\n</evidence>\n\n<rules>\n${JSON.stringify(rulesFor(science))}\n</rules>`,scope:'day',info});
+  ensureConsent(current,()=>startDay(plan,current,info,science,today),{label:'当前计划的动作清单、今天已选动作、最近表现与周容量规则',preview:`<plan>\n${JSON.stringify(dayPlanPayload(plan,today))}\n</plan>\n\n<evidence>\n${JSON.stringify(evidenceForAI(science))}\n</evidence>\n\n<rules>\n${JSON.stringify(rulesFor(science))}\n</rules>`,scope:'day',info});
  }
 
  function dayGenerateLibrary(plan,current){
@@ -331,15 +337,15 @@ export function createAIUI({storage,training,trainingError=()=>null,reportInputs
   ensureConsent(current,()=>startLibrary(plan,current,info,science,dayGroup,candidates,dayCount),{label:'动作库候选动作、最近表现、周容量与恢复规则',preview,scope:'day',info});
  }
 
- async function startDay(plan,current,info,science){
+ async function startDay(plan,current,info,science,today=[]){
   if(dayRun)return;
   dayError='';
   const controller=new AbortController();
   dayRun={planID:plan.id,controller};
   render();
   try{
-   const result=await streamChat({apiKey:current.apiKey,model:current.model,messages:messagesForDayPlan({context:info.text,plan,evidence:evidenceForAI(science),rules:rulesFor(science)}),signal:controller.signal,maxTokens:1200,timeoutMs:120000});
-   const draft=parseDayRecommendation(result.text,plan,{science});
+   const result=await streamChat({apiKey:current.apiKey,model:current.model,messages:messagesForDayPlan({context:info.text,plan,today,evidence:evidenceForAI(science),rules:rulesFor(science)}),signal:controller.signal,maxTokens:1200,timeoutMs:120000});
+   const draft=parseDayRecommendation(result.text,plan,{science,today});
    writeDayDraft(storage,draft);
    toast('今日推荐已生成，可调整后采用');
   }catch(error){

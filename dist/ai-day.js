@@ -1,4 +1,4 @@
-import {dayKey,libraryExercises,planFixedExercises,planOptionalExercises} from './data.js?v=2.3.0';
+import {dailyExercises,dayKey,libraryExercises,planFixedExercises,planOptionalExercises} from './data.js?v=2.3.0';
 import {applyDayScience} from './training-science.js?v=2.3.0';
 
 export const AI_DAY_KEY='rainlift.ai.day.v1';
@@ -16,17 +16,21 @@ function balancedWeight(value,suggestion){
  return value<low||value>high?suggestion.weight:value;
 }
 
-export function parseDayRecommendation(text,plan,{now=Date.now(),evidence={},science=null}={}){
+export function parseDayRecommendation(text,plan,{now=Date.now(),evidence={},science=null,today=[]}={}){
  if(!plan)throw Error('找不到这个计划。');
- const fixed=planFixedExercises(plan),optional=planOptionalExercises(plan);
- if(!fixed.length&&!optional.length)throw Error('这个计划还没有动作。');
+ const fixed=planFixedExercises(plan),optional=planOptionalExercises(plan),
+  fixedIDs=new Set(fixed.map(e=>e.id)),optionalIDs=new Set(optional.map(e=>e.id)),
+  todayList=[],seenToday=new Set();
+ for(const e of today??[])if(e&&typeof e.id==='string'&&!fixedIDs.has(e.id)&&!seenToday.has(e.id)){seenToday.add(e.id);todayList.push(e);}
+ if(!fixed.length&&!optional.length&&!todayList.length)throw Error('这个计划还没有动作。');
  let raw=String(text??'').trim();
  const fence=raw.match(/```(?:json)?\s*([\s\S]*?)```/i);
  if(fence)raw=fence[1].trim();
  const start=raw.indexOf('{'),end=raw.lastIndexOf('}');
  if(start<0||end<=start)throw Error('AI 没有返回可识别的 JSON。');
  let data;try{data=JSON.parse(raw.slice(start,end+1));}catch{throw Error('AI 返回的 JSON 无法解析，请重试。');}
- const byID=new Map([...fixed,...optional].map(e=>[e.id,e]));
+ const todayIDs=new Set(todayList.map(e=>e.id)),extras=todayList.filter(e=>!optionalIDs.has(e.id)),
+  byID=new Map([...fixed,...optional,...extras].map(e=>[e.id,e]));
  const hints=science?.evidence??evidence??{};
  const seen=new Set(),given=new Map();let ignored=0;
  for(const item of Array.isArray(data.exercises)?data.exercises:[]){
@@ -34,9 +38,9 @@ export function parseDayRecommendation(text,plan,{now=Date.now(),evidence={},sci
   if(!byID.has(id)||seen.has(id)){ignored++;continue;}
   seen.add(id);given.set(id,item);
  }
- const rows=[...fixed.map(e=>[e,true]),...optional.map(e=>[e,false])].map(([e,isFixed])=>{
-  const item=given.get(e.id),suggestion=hints?.[e.id]?.suggest;
-  if(!item&&!isFixed)return null;
+ const rows=[...fixed.map(e=>[e,true]),...optional.map(e=>[e,false]),...extras.map(e=>[e,false])].map(([e,isFixed])=>{
+  const item=given.get(e.id),suggestion=hints?.[e.id]?.suggest,isToday=todayIDs.has(e.id);
+  if(!item&&!isFixed&&!isToday)return null;
   const askedSets=validSets(item?.sets)?item.sets:null,askedWeight=validWeight(item?.weight)?item.weight:null;
   let sets=askedSets??suggestion?.sets??e.target,setsAdjusted=false;
   if(suggestion&&askedSets!=null&&(askedSets<suggestion.sets-1||askedSets>suggestion.sets+1)){sets=suggestion.sets;setsAdjusted=true;}
@@ -44,10 +48,11 @@ export function parseDayRecommendation(text,plan,{now=Date.now(),evidence={},sci
   const weight=balancedWeight(askedWeight??suggestion?.weight??e.weight,suggestion),weightAdjusted=askedWeight!=null&&weight!==askedWeight;
   return {
    id:e.id,name:e.name,unit:e.unit,fixed:isFixed,
+   source:isFixed?'fixed':optionalIDs.has(e.id)?'plan':'library',
    sets,
    reps:validReps(item?.reps)?[...item.reps]:[...e.reps],
    weight,
-   why:(setsAdjusted||weightAdjusted?cleanText(suggestion?.basis,40):'')||cleanText(item?.why,40)||(isFixed?(cleanText(suggestion?.basis,40)||'按计划保留'):''),include:true
+   why:(setsAdjusted||weightAdjusted?cleanText(suggestion?.basis,40):'')||cleanText(item?.why,40)||(isFixed?(cleanText(suggestion?.basis,40)||'按计划保留'):(isToday?'今日已选':'')),include:true
   };
  }).filter(Boolean);
  if(!rows.length)throw Error('AI 没有给出可用的动作，请重试。');
@@ -130,19 +135,28 @@ export function reconcileDayDraft(draft,plan,{now=Date.now(),training=null}={}){
    skipFixed=(Array.isArray(draft.skipFixed)?draft.skipFixed:[]).filter(id=>fixedIDs.has(id)&&!chosen.has(id));
   return {...draft,exercises:rows,summary:cleanText(draft.summary,60)||'动作库推荐',notes:Array.isArray(draft.notes)?draft.notes.slice(0,4):[],skipFixed};
  }
- const byID=new Map([...fixed.map(e=>[e.id,{e,fixed:true}]),...optional.map(e=>[e.id,{e,fixed:false}])]),
-  seen=new Set(),rows=[];
+ const byID=new Map([...fixed.map(e=>[e.id,{e,fixed:true}]),...optional.map(e=>[e.id,{e,fixed:false}])]);
+ if(training)for(const e of libraryExercises(training))if(!byID.has(e.id))byID.set(e.id,{e,fixed:false});
+ const seen=new Set(),rows=[];
  for(const row of Array.isArray(draft.exercises)?draft.exercises:[]){
   const meta=byID.get(row?.id);
   if(!meta||seen.has(row.id))continue;
   seen.add(row.id);
-  rows.push({...row,name:meta.e.name,unit:meta.e.unit,fixed:meta.fixed,include:meta.fixed?true:row.include!==false,
+  rows.push({...row,name:meta.e.name,unit:meta.e.unit,fixed:meta.fixed,
+   source:meta.fixed?'fixed':optionalIDs.has(row.id)?'plan':'library',
+   include:meta.fixed?true:row.include!==false,
    sets:validSets(row.sets)?row.sets:meta.e.target,reps:validReps(row.reps)?[...row.reps]:[...meta.e.reps],
    weight:validWeight(row.weight)?row.weight:meta.e.weight,why:cleanText(row.why,40)});
  }
  for(const e of fixed)if(!seen.has(e.id))rows.push(baseRow(e));
  const order=new Map([...fixed,...optional].map((e,index)=>[e.id,index]));
- rows.sort((a,b)=>order.get(a.id)-order.get(b.id));
+ rows.sort((a,b)=>(order.get(a.id)??Infinity)-(order.get(b.id)??Infinity));
+ if(training)for(const e of dailyExercises(training,plan,now)){
+  if(seen.has(e.id))continue;
+  seen.add(e.id);
+  rows.push({id:e.id,name:e.name,unit:e.unit,fixed:false,source:optionalIDs.has(e.id)?'plan':'library',
+   sets:e.target,reps:[...e.reps],weight:e.weight,why:'今日已选',include:true});
+ }
  return {...draft,exercises:rows,summary:cleanText(draft.summary,60)||'今日训练推荐',notes:Array.isArray(draft.notes)?draft.notes.slice(0,4):[]};
 }
 

@@ -76,3 +76,23 @@ test('wild AI numbers are pulled back to the evidence window and fixed rows use 
  assert.equal(within.exercises[0].weight,45);
  assert.equal(within.exercises[0].sets,4);
 });
+
+test('day evidence keeps five recent sessions with set counts for the AI',()=>{
+ const d=initial(),plan=d.plans[0];
+ plan.exercises=[exercise('卧推',40)];
+ for(let index=0;index<6;index++){
+  start(d,plan.id);
+  const movementID=d.active.movements[0].id;
+  for(let set=0;set<3;set++)record(d,movementID,10,40);
+  finish(d);
+  const session=d.history[0];
+  session.started=NOW-(index+1)*DAY;
+  session.ended=session.started+3600000;
+  for(const set of session.movements[0].sets)set.date=session.started+1000;
+ }
+ const recent=buildDayEvidence(d,plan,{now:NOW,metadata:{defaultLoadType:'external'}})[plan.exercises[0].id].recent;
+ assert.equal(recent.length,5);
+ assert.equal(recent[0].setCount,3);
+ assert.equal(recent[0].sets.length,3);
+ assert.match(recent[0].date,/2026-11-\d{2}/);
+});
