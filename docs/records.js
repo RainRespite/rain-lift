@@ -1,7 +1,7 @@
-import {identityConflict} from './data.js?v=2.3.0';
-import {healthDateKey} from './health.js?v=2.3.0';
-import {validateLoad} from './load.js?v=2.3.0';
-import {isWorkingSet,setTypeOf} from './performance.js?v=2.3.0';
+import {identityConflict} from './data.js?v=2.3.1';
+import {healthDateKey} from './health.js?v=2.3.1';
+import {validateLoad} from './load.js?v=2.3.1';
+import {isWorkingSet,setTypeOf} from './performance.js?v=2.3.1';
 
 const DAY = 86400000;
 const MASS_UNITS = new Set(['kg','kgs','kilogram','kilograms','公斤','千克','lb','lbs','pound','pounds','磅']);

@@ -1,6 +1,6 @@
 # Rain Lift 网页版
 
-添加到 iPhone 主屏幕的离线训练记录工具：纯静态 HTML/CSS/ES modules，无需 App 签名。当前版本 **v2.3.0**（以 `package.json` 为准）。
+添加到 iPhone 主屏幕的离线训练记录工具：纯静态 HTML/CSS/ES modules，无需 App 签名。当前版本 **v2.3.1**（以 `package.json` 为准）。
 
 正式入口：[https://rainrespite.github.io/rain-lift/](https://rainrespite.github.io/rain-lift/)（GitHub Pages，`main` 分支 `docs/` 目录）。Sites 是另一独立入口，与正式入口的数据互不相通，不作为手机入口。
 
@@ -84,7 +84,7 @@ npm run sync    # 把 docs/ 的静态资源复制到 dist/
 
 - [更新日志](CHANGELOG.md)
 - [版本工作记录索引](docs/version-work-records.md)
-- [v2.3.0 交付与验收](docs/v2.3.0-delivery.md)
+- [v2.3.1 交付与验收](docs/v2.3.1-delivery.md)
 - [训练科学依据](docs/training-principles.md)
 - [Apple Health 快捷指令协议](docs/apple-health-shortcuts.md)
 - [健康自动同步部署](docs/health-sync-setup.md) · [Worker 说明](worker/README.md)

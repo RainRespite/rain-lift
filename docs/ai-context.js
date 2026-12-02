@@ -1,5 +1,5 @@
-import {generateAIReport,reportToText} from './ai-report.js?v=2.3.0';
-import {planFixedExercises,planOptionalExercises} from './data.js?v=2.3.0';
+import {generateAIReport,reportToText} from './ai-report.js?v=2.3.1';
+import {planFixedExercises,planOptionalExercises} from './data.js?v=2.3.1';
 
 export const CONTEXT_LIMIT=20000;
 
