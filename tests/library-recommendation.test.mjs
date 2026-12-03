@@ -93,7 +93,7 @@ test('plan mode sends today\'s picks to the AI and pre-includes them in the draf
  ]}),plan,{now:NOW,selected});
  assert.deepEqual(draft.exercises.map(row=>row.id),[a.id,b.id,press.id,fly.id]);
  assert.equal(draft.exercises.find(row=>row.id===press.id).setPlan.length,2);
- assert.equal(draft.exercises.find(row=>row.id===press.id).why,'30kg×10 [数据]');
+ assert.match(draft.exercises.find(row=>row.id===press.id).why,/历史不足 \[数据\]/);
  assert.equal(draft.exercises.find(row=>row.id===fly.id).trend,'insufficient');
  assert.equal(draft.exercises.find(row=>row.id===a.id).setPlan.length,1);
  const apply=dayApplyPayload(draft);
@@ -114,6 +114,41 @@ test('JSON followed by prose is parsed and truncated JSON asks to retry',()=>{
  assert.equal(draft.summary,'含说明');
  assert.equal(draft.exercises[0].setPlan[0].rest,120);
  assert.throws(()=>parseDayRecommendation('{"exercises":[{"id":"x"}',plan,{now:NOW}),/不完整/);
+});
+
+test('pyramid and backoff sets survive, out-of-range weights clamp with guard notes',()=>{
+ const {plan,a}=fixture();
+ const detail={[a.id]:{recent:[{date:'2026-11-30',setCount:2,sets:[{type:'working',weight:100,reps:5},{type:'working',weight:80,reps:8}]}]}};
+ const draft=parseDayRecommendation(json({exercises:[{id:a.id,trend:'progressing',why:'100kg×5 [数据]',next:'加 2.5kg',sets:[
+  {index:1,type:'working',weight:100,reps:5,rest:180,note:'RIR2'},
+  {index:2,type:'working',weight:80,reps:8,rest:150},
+  {index:3,type:'working',weight:40,reps:10,rest:120},
+  {index:4,type:'working',weight:200,reps:3,rest:180}
+ ]}]}),plan,{now:NOW,selected:[a],detail});
+ assert.deepEqual(draft.exercises[0].setPlan.map(set=>set.weight),[100,80,60,105]);
+ assert.deepEqual(draft.exercises[0].guardNotes,['第3组已按安全范围调整','第4组已按安全范围调整']);
+});
+
+test('no-history actions are limited to defaultWeight ± one step',()=>{
+ const {plan,a}=fixture();
+ const draft=parseDayRecommendation(json({exercises:[{id:a.id,trend:'progressing',why:'无历史 [数据]',sets:[{index:1,type:'working',weight:80,reps:8,rest:120}]}]}),plan,{now:NOW,selected:[a],detail:{}});
+ assert.equal(draft.exercises[0].trend,'insufficient');
+ assert.match(draft.exercises[0].why,/历史不足 \[数据\]/);
+ assert.equal(draft.exercises[0].setPlan[0].weight,a.weight+2.5);
+});
+
+test('evidence refs are validated and downgraded when the citation is unknown',()=>{
+ const {plan,a}=fixture();
+ const detail={[a.id]:{recent:[{date:'2026-11-30',setCount:1,sets:[{type:'working',weight:40,reps:8}]}]}};
+ const draft=parseDayRecommendation(json({exercises:[{id:a.id,trend:'stable',why:'40kg×8 [数据]',sets:[{index:1,type:'working',weight:40,reps:8,rest:120}],evidence:[
+  {ref:'ACSM2009',tag:'文献',claim:'负荷提高 2–10%'},
+  {ref:'FAKE999',tag:'文献',claim:'伪造文献'},
+  {ref:'ACSM2009',tag:'未知',claim:'未知标签'}
+ ]}]}),plan,{now:NOW,selected:[a],detail});
+ assert.equal(draft.exercises[0].evidence.length,3);
+ assert.deepEqual(draft.exercises[0].evidence[0],{ref:'ACSM2009',tag:'文献',claim:'负荷提高 2–10%'});
+ assert.deepEqual(draft.exercises[0].evidence[1],{ref:null,tag:'经验',claim:'伪造文献'});
+ assert.deepEqual(draft.exercises[0].evidence[2],{ref:null,tag:'经验',claim:'未知标签'});
 });
 
 test('an old plan draft picks up today\'s selected library actions on reconcile',()=>{

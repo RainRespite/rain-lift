@@ -1,4 +1,4 @@
-import {identityConflict} from './data.js?v=2.3.4';
+import {identityConflict} from './data.js?v=2.4.0';
 
 // Separate local metadata: never changes training snapshots or health storage.
 export const EXERCISE_META_KEY='rainlift.exercise-meta.v2';

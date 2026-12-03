@@ -1,5 +1,6 @@
-import {dailyExercises,dayKey,libraryExercises,planFixedExercises,planOptionalExercises} from './data.js?v=2.3.4';
-import {applyDayScience} from './training-science.js?v=2.3.4';
+import {dailyExercises,dayKey,libraryExercises,planFixedExercises,planOptionalExercises} from './data.js?v=2.4.0';
+import {SCIENCE_REFS} from './ai-context.js?v=2.4.0';
+import {applyDayScience} from './training-science.js?v=2.4.0';
 
 export const AI_DAY_KEY='rainlift.ai.day.v1';
 
@@ -45,6 +46,52 @@ function defaultSetPlan(exercise){
  const count=Math.min(8,Math.max(1,Number.isInteger(exercise.target)?exercise.target:3));
  return Array.from({length:count},(_,index)=>({index:index+1,type:'working',weight:exercise.weight,reps:exercise.reps[1]??exercise.reps[0],rest:exercise.rest}));
 }
+const EVIDENCE_TAGS=['文献','经验','数据'];
+function validateEvidence(value){
+ if(!Array.isArray(value))return [];
+ const out=[];
+ for(const item of value.slice(0,3)){
+  if(!item||typeof item!=='object')continue;
+  let tag=EVIDENCE_TAGS.includes(item.tag)?item.tag:'经验';
+  const ref=typeof item.ref==='string'&&Object.hasOwn(SCIENCE_REFS,item.ref)?item.ref:null;
+  if(tag==='文献'&&!ref)tag='经验';
+  const claim=cleanText(item.claim,40);
+  if(claim)out.push({ref:tag==='文献'?ref:null,tag,claim});
+ }
+ return out;
+}
+function validDaySetPlan(value,exercise,detailRow){
+ if(!Array.isArray(value)||!value.length||value.length>8)return null;
+ const recent=detailRow?.recent??[],
+  current=recent.find(row=>(row.sets??[]).some(set=>set.type==='working'||set.type==='failure')),
+  work=(current?.sets??[]).filter(set=>set.type==='working'||set.type==='failure'),
+  ref=work.length?Math.max(...work.map(set=>set.weight)):null,
+  step=Number.isFinite(exercise.step)&&exercise.step>=.01?exercise.step:null,
+  guardNotes=[],out=[];
+ for(const [index,set] of value.entries()){
+  if(!set||typeof set!=='object')return null;
+  const type=SET_TYPES.includes(set.type)?set.type:'working';
+  let weight=validWeight(set.weight)?set.weight:null;
+  if(weight===null)return null;
+  if(type==='working'||type==='failure'){
+   const low=ref==null?(step?Math.max(0,exercise.weight-step):exercise.weight*0.9):ref*0.6,
+    high=ref==null?(step?exercise.weight+step:exercise.weight*1.1):(step?ref+2*step:ref*1.1);
+   if(weight<low||weight>high){
+    weight=weight<low?low:high;
+    guardNotes.push(`第${index+1}组已按安全范围调整`);
+   }
+  }
+  if(!(Number.isInteger(set.reps)&&set.reps>=1&&set.reps<=999))return null;
+  let rest=null;
+  if(set.rest!=null){
+   if(!(Number.isInteger(set.rest)&&set.rest>=15&&set.rest<=3600))return null;
+   rest=set.rest;
+  }
+  const note=cleanText(set.note,30);
+  out.push({index:index+1,type,weight,reps:set.reps,rest,...(note?{note}:{})});
+ }
+ return {setPlan:out,guardNotes,hasHistory:ref!=null};
+}
 
 function extractJsonObject(text){
  let raw=String(text??'').trim();
@@ -89,29 +136,29 @@ export function parseDayRecommendation(text,plan,{now=Date.now(),evidence={},sci
   if(!byID.has(id)||seen.has(id)){ignored++;continue;}
   seen.add(id);given.set(id,item);
  }
- const lastWorkingOf=id=>{
-  for(const row of detail?.[id]?.recent??[]){
-   const work=(row.sets??[]).filter(set=>set.type==='working'||set.type==='failure');
-   if(work.length)return work.at(-1).weight;
-  }
-  return null;
- };
  let rows;
  if(Array.isArray(selected)&&selected.length){
   rows=selected.map(e=>{
-   const item=given.get(e.id),isFixed=fixedIDs.has(e.id),lastWorking=lastWorkingOf(e.id);
-   let setPlan=Array.isArray(item?.sets)?validSetPlan(item.sets,e,lastWorking):null;
-   let trend=TRENDS.includes(item?.trend)?item.trend:'stable';
-   let why=cleanText(item?.why,60);
-   const next=cleanText(item?.next,60);
-   if(!setPlan){setPlan=defaultSetPlan(e);trend='insufficient';why=why||'AI 未返回该动作，沿用默认 [数据]';}
+   const item=given.get(e.id),isFixed=fixedIDs.has(e.id),
+    recent=detail?.[e.id]?.recent??[],
+    hasHistory=recent.some(row=>(row.sets??[]).some(set=>set.type==='working'||set.type==='failure')),
+    guard=Array.isArray(item?.sets)?validDaySetPlan(item.sets,e,detail?.[e.id]):null;
+   let setPlan=guard?.setPlan??null,guardNotes=guard?.guardNotes??[],
+    trend=TRENDS.includes(item?.trend)?item.trend:'stable',
+    why=cleanText(item?.why,120);
+   const next=cleanText(item?.next,60),evidence=validateEvidence(item?.evidence);
+   if(!setPlan){setPlan=defaultSetPlan(e);trend='insufficient';why=why||'AI 未返回该动作，沿用默认 [数据]';guardNotes=[];}
+   if(!hasHistory&&setPlan.length&&!why.startsWith('AI 未返回')){
+    trend='insufficient';
+    why=`历史不足 [数据]${why?`；${why}`:''}`.slice(0,120);
+   }
    const working=setPlan.filter(set=>set.type==='working'||set.type==='failure');
    return {
     id:e.id,name:e.name,unit:e.unit,fixed:isFixed,
     source:isFixed?'fixed':optionalIDs.has(e.id)?'plan':'library',
     sets:working.length||setPlan.length,reps:[...e.reps],weight:working[0]?.weight??e.weight,
     rest:working.at(-1)?.rest??setPlan.find(set=>set.rest!=null)?.rest??e.rest,
-    setPlan,trend,why,next,include:true
+    setPlan,trend,why,next,evidence,guardNotes,include:true
    };
   });
  }else{
@@ -135,7 +182,7 @@ export function parseDayRecommendation(text,plan,{now=Date.now(),evidence={},sci
  }
  if(!rows.length)throw Error('AI 没有给出可用的动作，请重试。');
  const draft={format:'rainlift-ai-day',version:1,planID:plan.id,date:dayKey(now),createdAt:now,
-  summary:cleanText(data.summary,60)||'今日训练推荐',planWhy:cleanText(data.planWhy,80),exercises:rows,ignored};
+  summary:cleanText(data.summary,60)||'今日训练推荐',planWhy:cleanText(data.planWhy,120),exercises:rows,ignored};
  if(science)applyDayScience(draft,science,plan,{now});
  return draft;
 }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {initial,exercise,start,record,finish,pickDailyExercises,KEY as TRAINING_KEY} from '../dist/data.js';
+import {initial,exercise,start,record,finish,pickDailyExercises,dayKey,KEY as TRAINING_KEY} from '../dist/data.js';
 import {AI_CHAT_KEY,AI_SETTINGS_KEY,readAIChat,readAISettings,writeAISettings} from '../dist/ai-client.js';
 import {AI_DAY_KEY} from '../dist/ai-day.js';
 import {Storage,createAppHarness} from './helpers/app-harness.mjs';
@@ -148,6 +148,51 @@ test('the AI tab can open a chosen plan day page for today recommendations',()=>
  assert.equal(app.modalOpen,false);
  assert.match(app.html,/AI 今日推荐/);
  assert.match(app.html,/AI 生成今日推荐/);
+});
+
+test('training page shows the per-set recommendation for the current action',()=>{
+ const training=initial(),plan=training.plans[0],exerciseRow=plan.exercises[0];
+ plan.daily={date:dayKey(Date.now()),ids:[],overrides:{[exerciseRow.id]:{target:2,reps:[8,9,10],weight:50,rest:150,setPlan:[
+  {index:1,type:'working',weight:50,reps:8,rest:150,note:'RIR2'},
+  {index:2,type:'working',weight:50,reps:8,rest:150}
+ ]}}};
+ start(training,plan.id);
+ const app=createAppHarness(training,{storage:new Storage()});
+ assert.match(app.html,/今日推荐/);
+ assert.match(app.html,/组1 50 kg×8 · 休息150s · RIR2/);
+ assert.match(app.html,/组2 50 kg×8 · 休息150s/);
+});
+
+test('day data carries goal, history, weekly volume and per-session stats',async()=>{
+ const original=globalThis.fetch,calls=[];
+ const training=initial(),plan=training.plans[0];
+ const bench=exercise('卧推',50);bench.group='胸';plan.exercises=[bench];
+ start(training,plan.id);
+ for(let i=0;i<3;i++)record(training,training.active.movements[0].id,10,50);
+ finish(training);
+ const reply=JSON.stringify({summary:'数据',planWhy:'胸 3 组',exercises:[{id:bench.id,trend:'stable',sets:[{index:1,type:'working',weight:50,reps:10,rest:120,note:'RIR2'}],why:'50kg×10 [数据]',next:'加 2.5kg',evidence:[{ref:'ACSM2009',tag:'文献',claim:'负荷提高 2–10%'}]}]});
+ const replySse='data: '+JSON.stringify({choices:[{delta:{content:reply}}]})+'\n\ndata: [DONE]\n\n';
+ globalThis.fetch=async(url,options)=>{calls.push({url,options});return new Response(replySse,{status:200});};
+ try{
+  const storage=new Storage();configured(storage);
+  const app=createAppHarness(training,{storage});
+  app.action('day-open',{id:plan.id});
+  app.action('ai-day-generate',{plan:plan.id});
+  await settle();
+  const body=JSON.parse(calls[0].options.body);
+  const user=(body.messages??[]).map(message=>message.content??'').join('\n');
+  const match=user.match(/<data>\n([\s\S]*?)\n<\/data>/);
+  const data=JSON.parse(match[1]);
+  assert.equal(data.preferences.goal,'hypertrophy');
+  assert.equal(data.history.totalSessions,1);
+  assert.equal(data.weeklyVolume['胸'].setsLast7d,3);
+  assert.equal(data.weeklyVolume['胸'].selectedToday,1);
+  assert.equal(data.exercises[0].stats.length,1);
+  assert.equal(data.exercises[0].stats[0].e1rm,66.7);
+  assert.equal(data.exercises[0].stats[0].volumeLoad,1500);
+  assert.equal(data.exercises[0].stats[0].avgReps,10);
+  assert.equal(data.exercises[0].stats[0].avgRpe,null);
+ }finally{globalThis.fetch=original;}
 });
 
 test('missing selected actions are retried once and merged into the draft',async()=>{

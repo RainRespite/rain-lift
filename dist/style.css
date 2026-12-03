@@ -140,3 +140,11 @@
 .ai-day-groups button.selected{background:var(--accent);color:var(--dark);border-color:var(--accent)}
 .ai-day-sets{display:grid;gap:4px;margin:6px 0}
 .ai-day-sets span{font-size:13px;color:var(--muted)}
+.ai-day-evidence{display:grid;gap:3px;margin:6px 0}
+.ai-day-evidence span{font-size:12px;color:var(--accent)}
+.today-reco{border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:14px 16px;margin-top:16px}
+.today-reco-list{display:grid;gap:6px;margin-top:8px}
+.today-reco-row{display:flex;justify-content:space-between;gap:10px;font-size:14px;color:var(--muted);padding:4px 6px;border-radius:8px}
+.today-reco-row.done{color:var(--text);opacity:.75}
+.today-reco-row.next{background:var(--surface2);color:var(--accent);font-weight:650}
+.today-reco-summary{font-size:14px;color:var(--accent);margin:8px 0 0}

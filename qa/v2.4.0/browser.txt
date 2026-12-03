@@ -1,0 +1,64 @@
+== Rain Lift v2.4.0 动作库推荐核验（iPhone 390×844 视口，Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36 headless）==
+入口：http://127.0.0.1:8772/dist/index.html（预置胸计划 2 个固定动作、2 个库动作、1 条库动作历史与假 AI 响应）
+
+[1] 计划模式：首轮只返回 2 个动作，验证自动补发
+点击「训练」
+点击「今日训练」
+头部显示今日已选：true
+点击「按计划」
+按计划头部显示今日已选：true
+点击「AI 生成今日推荐」
+计划模式草稿：器械卧推 2组、器械上胸 2组、哑铃飞鸟 2组、绳索夹胸 2组
+每个动作都有逐组推荐：true
+AI 请求数（含补发）：2
+草稿原因：器械卧推：历史不足 [数据]；最近 4 | 器械上胸：历史不足 [数据]；最近 4 | 哑铃飞鸟：最近 40kg×10 [数据 | 绳索夹胸：历史不足 [数据]；最近 4
+没有默认兜底动作：true
+页面显示逐组休息：true
+请求含 data 与逐组历史：true
+请求含 goal/history/weeklyVolume/stats：true
+请求含 e1rm：true
+草稿含 evidence：true
+卡片显示文献 id：true
+请求含今日已选名称：true
+screenshot → qa/v2.4.0/browser/01-plan-sets.png
+点击「清除推荐」
+
+[2] 动作库模式入口
+默认模式含按计划按钮：true
+点击「按动作库」
+主类含胸：true
+默认选中胸：true
+数量按钮：2,3,4,5,6
+screenshot → qa/v2.4.0/browser/01-library-panel.png
+
+[3] 生成动作库推荐
+点击「AI 从动作库推荐」
+草稿模式：library
+推荐动作：哑铃飞鸟 3组 30kg、绳索夹胸 3组 15kg
+跳过固定动作数：2
+请求含 candidates：true
+请求含主类：true
+请求含 evidence：true
+请求含 rules：true
+系统提示限定候选 id：true
+页面显示动作库徽标：true
+screenshot → qa/v2.4.0/browser/02-library-draft.png
+
+[4] 采用后当天跳过固定动作
+点击「采用为今日计划」
+daily.ids：2
+daily.skipFixed：2
+固定动作仍在计划中：2
+页面含恢复全部按钮：true
+screenshot → qa/v2.4.0/browser/03-applied-day.png
+
+[5] 开始训练只带库推荐动作
+点击「开始训练」
+本次动作：哑铃飞鸟、绳索夹胸
+不含固定动作：true
+screenshot → qa/v2.4.0/browser/04-training.png
+
+[6] 控制台与布局
+假 AI 请求总数：3
+Runtime 异常事件：0
+横向溢出：false

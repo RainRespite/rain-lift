@@ -1,6 +1,6 @@
 # Rain Lift 网页版
 
-添加到 iPhone 主屏幕的离线训练记录工具：纯静态 HTML/CSS/ES modules，无构建步骤、无外部运行依赖。当前版本 **v2.3.4**（以 `package.json` 为准）。
+添加到 iPhone 主屏幕的离线训练记录工具：纯静态 HTML/CSS/ES modules，无构建步骤、无外部运行依赖。当前版本 **v2.4.0**（以 `package.json` 为准）。
 
 正式入口：[https://rainrespite.github.io/rain-lift/](https://rainrespite.github.io/rain-lift/)（GitHub Pages，`main` 分支 `docs/` 目录）。Sites 是另一独立入口，数据与正式入口不互通，不作为手机入口。
 
@@ -116,7 +116,7 @@
 ## 开发与验证
 
 ```sh
-npm test        # Node 内置测试，当前 421 项通过
+npm test        # Node 内置测试，当前 426 项通过
 npm run sync    # 把 docs/ 静态资源复制到 dist/
 ```
 
@@ -143,7 +143,7 @@ python3 -m http.server 8780 --bind 127.0.0.1 --directory dist
 ## 文档索引
 
 - [更新日志](CHANGELOG.md) · [版本工作记录索引](docs/version-work-records.md)
-- [v2.3.4 交付与验收](docs/v2.3.4-delivery.md) · [测试](qa/v2.3.4/tests-final.txt) · [浏览器核验](qa/v2.3.4/browser.txt)
+- [v2.4.0 交付与验收](docs/v2.4.0-delivery.md) · [测试](qa/v2.4.0/tests-final.txt) · [浏览器核验](qa/v2.4.0/browser.txt)
 - [训练科学依据](docs/training-principles.md)
 - [Apple Health 快捷指令协议](docs/apple-health-shortcuts.md) · [健康自动同步部署](docs/health-sync-setup.md) · [Worker 说明](worker/README.md)
 - [手机端更新步骤与数据保护](docs/mobile-update.md) · [旧版恢复说明](docs/rollback-v1.8.md)

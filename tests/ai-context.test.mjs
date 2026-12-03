@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {initial,exercise,start,record,finish} from '../dist/data.js';
-import {ANALYZE_REQUEST,CONTEXT_LIMIT,DAY_SYSTEM_PROMPT,messagesForAI,messagesForDayPlan,SYSTEM_PROMPT,buildReportForAI,compactContext} from '../dist/ai-context.js';
+import {ANALYZE_REQUEST,CONTEXT_LIMIT,DAY_SYSTEM_PROMPT,SCIENCE_REFS,messagesForAI,messagesForDayPlan,SYSTEM_PROMPT,buildReportForAI,compactContext} from '../dist/ai-context.js';
 
 const health=()=>({format:'rainlift-health',version:1,timeZone:'Asia/Shanghai',records:[],lastImportAt:null});
 function fixture(){
@@ -72,9 +72,9 @@ test('day plan messages carry the full per-set data block and strict citation ru
  assert.match(messages[1].content,/"weight":40/);
  assert.match(DAY_SYSTEM_PROMPT,/只输出一个 JSON/);
  assert.match(DAY_SYSTEM_PROMPT,/不增加、不删除、不替换/);
- assert.match(DAY_SYSTEM_PROMPT,/不要求每组力竭（ACSM 2026/);
- assert.match(DAY_SYSTEM_PROMPT,/\[经验\]/);
- assert.match(DAY_SYSTEM_PROMPT,/Grgic 2017/);
- assert.equal(DAY_SYSTEM_PROMPT.includes('Refalo 2023'),false);
- assert.equal(DAY_SYSTEM_PROMPT.includes('Grgic 2018'),false);
+ assert.match(DAY_SYSTEM_PROMPT,/决策步骤/);
+ assert.match(DAY_SYSTEM_PROMPT,/evidence/);
+ assert.match(DAY_SYSTEM_PROMPT,/不超过 120 字/);
+ assert.match(DAY_SYSTEM_PROMPT,/文献\|经验\|数据/);
+ for(const id of Object.keys(SCIENCE_REFS))assert.ok(DAY_SYSTEM_PROMPT.includes(id),`prompt missing ${id}`);
 });
