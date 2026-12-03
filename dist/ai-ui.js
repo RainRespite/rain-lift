@@ -1,11 +1,11 @@
-import {AI_KEY_MAX,AI_MODELS,clearAISettings,maskKey,readAIChat,readAISettings,streamChat,testConnection,writeAIChat,writeAISettings} from './ai-client.js?v=2.3.2';
-import {ANALYZE_REQUEST,SCIENCE_REFERENCES,TRAINING_PRINCIPLES,buildReportForAI,libraryCandidatesPayload,messagesForAI,messagesForDayPlan,messagesForLibraryDay} from './ai-context.js?v=2.3.2';
-import {buildChatBrief,buildDayBrief} from './ai-brief.js?v=2.3.2';
-import {buildDayDetail} from './ai-plan.js?v=2.3.2';
-import {clearDayDraft,dayApplyPayload,parseDayRecommendation,parseLibraryRecommendation,readDayDraft,toggleDayExercise,updateDayExercise,writeDayDraft} from './ai-day.js?v=2.3.2';
-import {buildDayScience,readiness,weeklyVolume} from './training-science.js?v=2.3.2';
-import {dailyExercises,dayKey,exerciseGroupLabel,libraryExercises,todayExercises,usedExerciseGroups} from './data.js?v=2.3.2';
-import {getExerciseLoadType} from './exercise-meta.js?v=2.3.2';
+import {AI_KEY_MAX,AI_MODELS,clearAISettings,maskKey,readAIChat,readAISettings,streamChat,testConnection,writeAIChat,writeAISettings} from './ai-client.js?v=2.3.3';
+import {ANALYZE_REQUEST,SCIENCE_REFERENCES,TRAINING_PRINCIPLES,buildReportForAI,libraryCandidatesPayload,messagesForAI,messagesForDayPlan,messagesForLibraryDay} from './ai-context.js?v=2.3.3';
+import {buildChatBrief,buildDayBrief} from './ai-brief.js?v=2.3.3';
+import {buildDayDetail} from './ai-plan.js?v=2.3.3';
+import {clearDayDraft,dayApplyPayload,parseDayRecommendation,parseLibraryRecommendation,readDayDraft,toggleDayExercise,updateDayExercise,writeDayDraft} from './ai-day.js?v=2.3.3';
+import {buildDayScience,readiness,weeklyVolume} from './training-science.js?v=2.3.3';
+import {dailyExercises,dayKey,exerciseGroupLabel,libraryExercises,todayExercises,usedExerciseGroups} from './data.js?v=2.3.3';
+import {getExerciseLoadType} from './exercise-meta.js?v=2.3.3';
 
 // The AI tab is read-only: it never writes training, health, metadata or plans.
 // The report is generated locally and only leaves the device after an explicit send.
