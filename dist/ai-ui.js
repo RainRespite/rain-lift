@@ -365,7 +365,7 @@ export function createAIUI({storage,training,trainingError=()=>null,reportInputs
   dayRun={planID:plan.id,controller};
   render();
   try{
-   const result=await streamChat({apiKey:current.apiKey,model:current.model,messages:messagesForDayPlan({data}),signal:controller.signal,maxTokens:1600,timeoutMs:120000});
+   const result=await streamChat({apiKey:current.apiKey,model:current.model,messages:messagesForDayPlan({data}),signal:controller.signal,maxTokens:4096,timeoutMs:120000});
    const draft=parseDayRecommendation(result.text,plan,{detail,selected,now:Date.now()});
    writeDayDraft(storage,draft);
    toast('今日推荐已生成，可调整后采用');

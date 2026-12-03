@@ -101,6 +101,15 @@ test('plan mode sends today\'s picks to the AI and pre-includes them in the draf
  validate(d);
 });
 
+test('JSON followed by prose is parsed and truncated JSON asks to retry',()=>{
+ const {plan,a}=fixture();
+ const reply=json({summary:'含说明',exercises:[{id:a.id,trend:'stable',sets:[{index:1,type:'working',weight:a.weight,reps:8,rest:120}],why:'数据 [数据]',next:'下次加'}]})+' 以上是今天的建议。';
+ const draft=parseDayRecommendation(reply,plan,{now:NOW,selected:[a]});
+ assert.equal(draft.summary,'含说明');
+ assert.equal(draft.exercises[0].setPlan[0].rest,120);
+ assert.throws(()=>parseDayRecommendation('{"exercises":[{"id":"x"}',plan,{now:NOW}),/不完整/);
+});
+
 test('an old plan draft picks up today\'s selected library actions on reconcile',()=>{
  const {d,plan,a,b,press,fly}=fixture();
  const draft=parseDayRecommendation(json({exercises:[{id:a.id},{id:b.id}]}),plan,{now:NOW});

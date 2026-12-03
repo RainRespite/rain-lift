@@ -46,6 +46,31 @@ function defaultSetPlan(exercise){
  return Array.from({length:count},(_,index)=>({index:index+1,type:'working',weight:exercise.weight,reps:exercise.reps[1]??exercise.reps[0],rest:exercise.rest}));
 }
 
+function extractJsonObject(text){
+ let raw=String(text??'').trim();
+ const fence=raw.match(/```(?:json)?\s*([\s\S]*?)```/i);
+ if(fence)raw=fence[1].trim();
+ const start=raw.indexOf('{');
+ if(start<0)throw Error('AI 没有返回可识别的 JSON。');
+ let depth=0,inString=false,escaped=false;
+ for(let index=start;index<raw.length;index++){
+  const char=raw[index];
+  if(inString){
+   if(escaped)escaped=false;
+   else if(char==='\\')escaped=true;
+   else if(char==='"')inString=false;
+   continue;
+  }
+  if(char==='"'){inString=true;continue;}
+  if(char==='{')depth++;
+  else if(char==='}'){
+   depth--;
+   if(depth===0)return raw.slice(start,index+1);
+  }
+ }
+ throw Error('AI 输出不完整，请重试；如重复出现，请缩短理由或减少动作数量。');
+}
+
 export function parseDayRecommendation(text,plan,{now=Date.now(),evidence={},science=null,today=[],detail=null,selected=null}={}){
  if(!plan)throw Error('找不到这个计划。');
  const fixed=planFixedExercises(plan),optional=planOptionalExercises(plan),
@@ -53,12 +78,7 @@ export function parseDayRecommendation(text,plan,{now=Date.now(),evidence={},sci
   todayList=[],seenToday=new Set();
  for(const e of today??[])if(e&&typeof e.id==='string'&&!fixedIDs.has(e.id)&&!seenToday.has(e.id)){seenToday.add(e.id);todayList.push(e);}
  if(!fixed.length&&!optional.length&&!todayList.length)throw Error('这个计划还没有动作。');
- let raw=String(text??'').trim();
- const fence=raw.match(/```(?:json)?\s*([\s\S]*?)```/i);
- if(fence)raw=fence[1].trim();
- const start=raw.indexOf('{'),end=raw.lastIndexOf('}');
- if(start<0||end<=start)throw Error('AI 没有返回可识别的 JSON。');
- let data;try{data=JSON.parse(raw.slice(start,end+1));}catch{throw Error('AI 返回的 JSON 无法解析，请重试。');}
+ let data;try{data=JSON.parse(extractJsonObject(text));}catch(error){if(String(error.message).startsWith('AI '))throw error;throw Error('AI 返回的 JSON 无法解析，请重试。');}
  const todayIDs=new Set(todayList.map(e=>e.id)),extras=todayList.filter(e=>!optionalIDs.has(e.id)),
   byID=new Map([...fixed,...optional,...extras].map(e=>[e.id,e]));
  const hints=science?.evidence??evidence??{};
@@ -126,12 +146,7 @@ export function parseLibraryRecommendation(text,plan,{group='',candidates=[],evi
  const byID=new Map(pool.map(exercise=>[exercise.id,exercise])),
   fixed=planFixedExercises(plan),optional=planOptionalExercises(plan),
   fixedIDs=new Set(fixed.map(exercise=>exercise.id)),optionalIDs=new Set(optional.map(exercise=>exercise.id));
- let raw=String(text??'').trim();
- const fence=raw.match(/```(?:json)?\s*([\s\S]*?)```/i);
- if(fence)raw=fence[1].trim();
- const start=raw.indexOf('{'),end=raw.lastIndexOf('}');
- if(start<0||end<=start)throw Error('AI 没有返回可识别的 JSON。');
- let data;try{data=JSON.parse(raw.slice(start,end+1));}catch{throw Error('AI 返回的 JSON 无法解析，请重试。');}
+ let data;try{data=JSON.parse(extractJsonObject(text));}catch(error){if(String(error.message).startsWith('AI '))throw error;throw Error('AI 返回的 JSON 无法解析，请重试。');}
  const hints=science?.evidence??evidence??{},
   want=Number.isInteger(count)&&count>=1&&count<=6?count:4;
  const seen=new Set(),rows=[];let ignored=0;
