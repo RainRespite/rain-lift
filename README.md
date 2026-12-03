@@ -13,10 +13,10 @@
 
 ## 交接状态（给下一个智能体）
 
-- 基线：v2.3.4 发布提交 `8456aa4`、标签 `v2.3.4`；其后可能只有文档提交。工作区应保持干净。
-- 测试：`npm test` 421 项通过、0 失败；最近一次浏览器 QA 见 [qa/v2.3.4/browser.txt](qa/v2.3.4/browser.txt)。
+- 基线：v2.4.0 发布提交 `938e504`、标签 `v2.4.0`；其后可能只有文档提交。工作区应保持干净。
+- 测试：`npm test` 426 项通过、0 失败；最近一次浏览器 QA 见 [qa/v2.4.0/browser.txt](qa/v2.4.0/browser.txt)。
 - 推送阻塞：命令行 `gh` token 对 `RainRespite/rain-lift` 返回 **403**；提交与标签都在本地。GitHub Desktop 已安装并打开过仓库，可用它推送；或先 `gh auth refresh -h github.com -s repo`。
-- 线上 GitHub Pages 仍为 **v2.2.4**，落后本地 2.3.4；推送后需核对线上 `APP_VERSION`、SW 缓存与设置页版本。
+- 线上 GitHub Pages 仍为 **v2.2.4**，落后本地 2.4.0；推送后需核对线上 `APP_VERSION`、SW 缓存与设置页版本。
 - 样本数据：用户常用 `/Users/rain/Downloads/RainLift-2026-12-01.json`（32 次训练，含个人备注）。**不要提交到公开仓库**；换机器时该文件可能不存在。
 - 接手前先读 [AGENTS.md](AGENTS.md)、[CHANGELOG.md](CHANGELOG.md) 顶部与 [版本工作记录索引](docs/version-work-records.md)。
 
@@ -138,7 +138,7 @@ python3 -m http.server 8780 --bind 127.0.0.1 --directory dist
 - 更新 `CHANGELOG.md` 与 `docs/version-work-records.md`，运行 `npm run sync`，提交并打标签。
 - 推送后核对 Pages 线上静态文件、SW 缓存与设置页版本。
 
-当前标签：`v2.3.0` → `d86b5c7`，`v2.3.1` → `38aae1a`，`v2.3.2` → `b47a975`，`v2.3.3` → `98e22b8`，`v2.3.4` → `8456aa4`（均未推送到远端）。
+当前标签：`v2.3.0` → `d86b5c7`，`v2.3.1` → `38aae1a`，`v2.3.2` → `b47a975`，`v2.3.3` → `98e22b8`，`v2.3.4` → `8456aa4`，`v2.4.0` → `938e504`（均未推送到远端）。
 
 ## 文档索引
 
