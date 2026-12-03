@@ -150,6 +150,31 @@ test('the AI tab can open a chosen plan day page for today recommendations',()=>
  assert.match(app.html,/AI 生成今日推荐/);
 });
 
+test('missing selected actions are retried once and merged into the draft',async()=>{
+ const original=globalThis.fetch,calls=[];
+ const training=initial(),plan=training.plans[0];
+ const first=exercise('卧推',40),second={...exercise('飞鸟',15),optional:true},third=exercise('推肩',10);
+ plan.exercises=[first,second,third];
+ pickDailyExercises(training,plan,[second.id]);
+ const perSet=(id,weight)=>({id,trend:'stable',sets:[{index:1,type:'working',weight,reps:8,rest:120}],why:'数据 [数据]',next:'下次加'});
+ const sseFor=obj=>'data: '+JSON.stringify({choices:[{delta:{content:JSON.stringify(obj)}}]})+'\n\ndata: [DONE]\n\n';
+ const firstReply=sseFor({summary:'第一批',exercises:[perSet(first.id,40)]});
+ const retryReply=sseFor({summary:'补发',exercises:[perSet(third.id,10),perSet(second.id,15)]});
+ globalThis.fetch=async(url,options)=>{calls.push({url,options});return new Response(calls.length===1?firstReply:retryReply,{status:200});};
+ try{
+  const storage=new Storage();configured(storage);
+  const app=createAppHarness(training,{storage});
+  app.action('day-open',{id:plan.id});
+  app.action('ai-day-generate',{plan:plan.id});
+  await settle();
+  assert.equal(calls.length,2);
+  const draft=JSON.parse(storage.getItem(AI_DAY_KEY));
+  assert.equal(draft.exercises.length,3);
+  assert.equal(draft.exercises.every(row=>!String(row.why??'').startsWith('AI 未返回')),true);
+  assert.equal(draft.exercises.find(row=>row.id===second.id).setPlan[0].weight,15);
+ }finally{globalThis.fetch=original;}
+});
+
 test('AI day recommendation plans each selected set and can be edited, applied and cleared',async()=>{
  const original=globalThis.fetch,calls=[];
  const training=initial(),plan=training.plans[0];
