@@ -1,0 +1,2 @@
+low: {"status":"low","reasons":["近期睡眠约 4.7 小时"],"signals":{"sleep":{"status":"low","average":280,"source":"合成 Watch"}}}
+unknown: {"status":"unknown","reasons":["没有可用的近期健康数据"],"signals":{}}

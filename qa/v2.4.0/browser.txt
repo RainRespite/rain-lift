@@ -56,7 +56,7 @@ screenshot → qa/v2.4.0/browser/03-applied-day.png
 点击「开始训练」
 本次动作：哑铃飞鸟、绳索夹胸
 不含固定动作：true
-screenshot → qa/v2.4.0/browser/04-training.png
+screenshot → qa/v2.4.0/browser/04-training-library.png
 
 [6] 控制台与布局
 假 AI 请求总数：3

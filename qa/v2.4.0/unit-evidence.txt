@@ -1,0 +1,30 @@
+✔ the AI tab explains setup, never auto-sends and hides the full key after saving (15.038333ms)
+✔ the first analysis asks for explicit consent with a preview and sends nothing before it (13.464042ms)
+✔ day recommendations ask for their own consent with the plan preview (2.308667ms)
+✔ offline AI is disabled while local records stay available (1.245167ms)
+✔ clearing the local key also removes the local conversation (1.303041ms)
+✔ each new question replaces the previous exchange and the answer can be deleted (6.342459ms)
+✔ the AI tab can open a chosen plan day page for today recommendations (1.521583ms)
+✔ training page shows the per-set recommendation for the current action (1.30225ms)
+✔ day data carries goal, history, weekly volume and per-session stats (4.105167ms)
+✔ missing selected actions are retried once and merged into the draft (2.886834ms)
+✔ AI day recommendation plans each selected set and can be edited, applied and cleared (5.709834ms)
+✔ library picks can skip fixed movements for today without changing the plan (2.4075ms)
+✔ skipped fixed movements can be restored one by one or all at once (0.314ms)
+✔ library parser keeps only candidate ids, caps count and clamps weights safely (0.476583ms)
+✔ low readiness never increases a library weight (0.131ms)
+✔ plan mode sends today's picks to the AI and pre-includes them in the draft (0.71375ms)
+✔ JSON followed by prose is parsed and truncated JSON asks to retry (0.226917ms)
+✔ pyramid and backoff sets survive, out-of-range weights clamp with guard notes (0.147041ms)
+✔ no-history actions are limited to defaultWeight ± one step (0.081541ms)
+✔ evidence refs are validated and downgraded when the citation is unknown (0.113875ms)
+✔ an old plan draft picks up today's selected library actions on reconcile (0.476167ms)
+✔ library draft applies with skipped fixed actions and survives reconcile (0.297959ms)
+ℹ tests 22
+ℹ suites 0
+ℹ pass 22
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 94.689708
