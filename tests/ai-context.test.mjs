@@ -72,8 +72,9 @@ test('day plan messages carry the full per-set data block and strict citation ru
  assert.match(messages[1].content,/"weight":40/);
  assert.match(DAY_SYSTEM_PROMPT,/只输出一个 JSON/);
  assert.match(DAY_SYSTEM_PROMPT,/不增加、不删除、不替换/);
- assert.match(DAY_SYSTEM_PROMPT,/Refalo 2023/);
+ assert.match(DAY_SYSTEM_PROMPT,/不要求每组力竭（ACSM 2026/);
  assert.match(DAY_SYSTEM_PROMPT,/\[经验\]/);
  assert.match(DAY_SYSTEM_PROMPT,/Grgic 2017/);
+ assert.equal(DAY_SYSTEM_PROMPT.includes('Refalo 2023'),false);
  assert.equal(DAY_SYSTEM_PROMPT.includes('Grgic 2018'),false);
 });
