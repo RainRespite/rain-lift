@@ -1,11 +1,11 @@
-import {AI_KEY_MAX,AI_MODELS,clearAISettings,maskKey,readAIChat,readAISettings,streamChat,testConnection,writeAIChat,writeAISettings} from './ai-client.js?v=2.3.3';
-import {ANALYZE_REQUEST,SCIENCE_REFERENCES,TRAINING_PRINCIPLES,buildReportForAI,libraryCandidatesPayload,messagesForAI,messagesForDayPlan,messagesForLibraryDay} from './ai-context.js?v=2.3.3';
-import {buildChatBrief,buildDayBrief} from './ai-brief.js?v=2.3.3';
-import {buildDayDetail} from './ai-plan.js?v=2.3.3';
-import {clearDayDraft,dayApplyPayload,parseDayRecommendation,parseLibraryRecommendation,readDayDraft,toggleDayExercise,updateDayExercise,writeDayDraft} from './ai-day.js?v=2.3.3';
-import {buildDayScience,readiness,weeklyVolume} from './training-science.js?v=2.3.3';
-import {dailyExercises,dayKey,exerciseGroupLabel,libraryExercises,todayExercises,usedExerciseGroups} from './data.js?v=2.3.3';
-import {getExerciseLoadType} from './exercise-meta.js?v=2.3.3';
+import {AI_KEY_MAX,AI_MODELS,clearAISettings,maskKey,readAIChat,readAISettings,streamChat,testConnection,writeAIChat,writeAISettings} from './ai-client.js?v=2.3.4';
+import {ANALYZE_REQUEST,SCIENCE_REFERENCES,TRAINING_PRINCIPLES,buildReportForAI,libraryCandidatesPayload,messagesForAI,messagesForDayPlan,messagesForLibraryDay} from './ai-context.js?v=2.3.4';
+import {buildChatBrief,buildDayBrief} from './ai-brief.js?v=2.3.4';
+import {buildDayDetail} from './ai-plan.js?v=2.3.4';
+import {clearDayDraft,dayApplyPayload,parseDayRecommendation,parseLibraryRecommendation,readDayDraft,toggleDayExercise,updateDayExercise,writeDayDraft} from './ai-day.js?v=2.3.4';
+import {buildDayScience,readiness,weeklyVolume} from './training-science.js?v=2.3.4';
+import {dailyExercises,dayKey,exerciseGroupLabel,libraryExercises,todayExercises,usedExerciseGroups} from './data.js?v=2.3.4';
+import {getExerciseLoadType} from './exercise-meta.js?v=2.3.4';
 
 // The AI tab is read-only: it never writes training, health, metadata or plans.
 // The report is generated locally and only leaves the device after an explicit send.
@@ -367,6 +367,21 @@ export function createAIUI({storage,training,trainingError=()=>null,reportInputs
   try{
    const result=await streamChat({apiKey:current.apiKey,model:current.model,messages:messagesForDayPlan({data}),signal:controller.signal,maxTokens:4096,timeoutMs:120000});
    const draft=parseDayRecommendation(result.text,plan,{detail,selected,now:Date.now()});
+   const isMissing=row=>row.trend==='insufficient'&&String(row.why??'').startsWith('AI 未返回');
+   const missing=draft.exercises.filter(isMissing);
+   if(missing.length){
+    const missingExercises=missing.map(row=>selected.find(exercise=>exercise.id===row.id)).filter(Boolean);
+    if(missingExercises.length){
+     try{
+      const retry=await streamChat({apiKey:current.apiKey,model:current.model,messages:messagesForDayPlan({data:dayDataFor(missingExercises,detail)}),signal:controller.signal,maxTokens:4096,timeoutMs:120000});
+      const retryDraft=parseDayRecommendation(retry.text,plan,{detail,selected:missingExercises,now:Date.now()});
+      const byID=new Map(retryDraft.exercises.filter(row=>!isMissing(row)).map(row=>[row.id,row]));
+      if(byID.size)draft.exercises=draft.exercises.map(row=>byID.get(row.id)??row);
+     }catch{}
+    }
+   }
+   const stillMissing=draft.exercises.filter(isMissing).length;
+   if(stillMissing)draft.notes=[...(draft.notes??[]),`${stillMissing} 个动作 AI 仍未返回，已用默认值`].slice(0,4);
    writeDayDraft(storage,draft);
    toast('今日推荐已生成，可调整后采用');
   }catch(error){
