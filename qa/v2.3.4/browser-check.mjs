@@ -127,9 +127,12 @@ try {
       const user=(body.messages??[]).map(message=>message.content??'').join('\\n');
       let content='简短回答：保持 42.5kg，做 3 组。';
       if(user.includes('<data>')){
+        window.__dataCalls=(window.__dataCalls||0)+1;
         const match=user.match(/<data>\\n([\\s\\S]*?)\\n<\\/data>/);
         let data={exercises:[]};try{data=match?JSON.parse(match[1]):data;}catch{}
-        content=JSON.stringify({summary:'逐组计划',planWhy:'容量与恢复平衡',exercises:(data.exercises??[]).map(item=>({id:item.id,trend:'stable',sets:[{index:1,type:'working',weight:item.defaultWeight,reps:item.repRange?.[0]??8,rest:150},{index:2,type:'working',weight:item.defaultWeight,reps:item.repRange?.[0]??8,rest:150}],why:'最近 40kg×10 [数据] [经验]',next:'全部达标再加一个步进'}))});
+        const list=(data.exercises??[]).filter((item,index)=>window.__dataCalls>1||index<2);
+        window.__aiDebug=window.__aiDebug||[];window.__aiDebug.push({n:window.__dataCalls,inIds:(data.exercises??[]).map(item=>item.id),outIds:list.map(item=>item.id)});
+        content=JSON.stringify({summary:'逐组计划',planWhy:'容量与恢复平衡',exercises:list.map(item=>({id:item.id,trend:'stable',sets:[{index:1,type:'working',weight:item.defaultWeight,reps:item.repRange?.[0]??8,rest:150},{index:2,type:'working',weight:item.defaultWeight,reps:item.repRange?.[0]??8,rest:150}],why:'最近 40kg×10 [数据] [经验]',next:'全部达标再加一个步进'}))});
       }else if(user.includes('<candidates>')){
         const db=JSON.parse(localStorage.getItem('rainlift.web.v2'));
         const picks=(db.library??[]).filter(item=>item.group==='胸').slice(0,2);
@@ -147,7 +150,7 @@ try {
   log('== Rain Lift v2.3.4 动作库推荐核验（iPhone 390×844 视口，' + await evaluate('return navigator.userAgent') + ' headless）==');
   log('入口：' + PAGE + '（预置胸计划 2 个固定动作、2 个库动作、1 条库动作历史与假 AI 响应）');
 
-  log('\n[1] 计划模式发送逐组历史并返回逐组推荐');
+  log('\n[1] 计划模式：首轮只返回 2 个动作，验证自动补发');
   await clickText('[data-action="nav"][data-view="today"]', '训练');
   await clickText('[data-action="day-open"]', '今日训练');
   await waitFor('return document.querySelector("main").innerText.includes("AI 今日推荐")', '今日推荐卡片');
@@ -156,9 +159,13 @@ try {
   log('按计划头部显示今日已选：' + await evaluate('return document.querySelector("main").innerText.includes("今日已选 2")'));
   await clickText('[data-action="ai-day-generate"]', 'AI 生成今日推荐');
   await waitFor('return document.querySelector("main").innerText.includes("逐组计划")', '逐组推荐生成');
+  await waitFor('return (()=>{const d=JSON.parse(localStorage.getItem("rainlift.ai.day.v1")||"null");return !!d&&d.exercises.length>=4&&d.exercises.every(r=>r.setPlan&&r.setPlan.length)})()', '补发合并完成');
   const planDraft = await evaluate(`return JSON.parse(localStorage.getItem('rainlift.ai.day.v1'))`);
   log('计划模式草稿：' + planDraft.exercises.map(row => row.name + ' ' + (row.setPlan?.length ?? 0) + '组').join('、'));
   log('每个动作都有逐组推荐：' + planDraft.exercises.every(row => Array.isArray(row.setPlan) && row.setPlan.length));
+  log('AI 请求数（含补发）：' + await evaluate('return window.__aiCalls'));
+  log('草稿原因：' + planDraft.exercises.map(row => row.name + '：' + String(row.why ?? '').slice(0, 14)).join(' | '));
+  log('没有默认兜底动作：' + planDraft.exercises.every(row => !String(row.why ?? '').startsWith('AI 未返回')));
   log('页面显示逐组休息：' + await evaluate('return document.querySelector("main").innerText.includes("休息 150s")'));
   const planBodies = await evaluate('return window.__aiBodies');
   const planText = (planBodies.find(body => JSON.stringify(body).includes('<data>'))?.messages ?? []).map(message => message.content ?? '').join('\n');

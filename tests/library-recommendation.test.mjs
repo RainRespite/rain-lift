@@ -87,15 +87,21 @@ test('plan mode sends today\'s picks to the AI and pre-includes them in the draf
  const selected=[a,b,press,fly];
  const messages=messagesForDayPlan({data:{exercises:selected.map(e=>({id:e.id,name:e.name}))}});
  assert.ok(JSON.stringify(messages).includes(press.name));
- const draft=parseDayRecommendation(json({summary:'含今日已选',exercises:[{id:a.id,trend:'stable',sets:[{index:1,type:'working',weight:a.weight,reps:8,rest:120}],why:'数据 [数据]',next:'下次加'}]}),plan,{now:NOW,selected});
+ const draft=parseDayRecommendation(json({summary:'含今日已选',exercises:[
+  {id:a.id,trend:'stable',sets:[{index:1,type:'working',weight:a.weight,reps:8,rest:120}],why:'数据 [数据]',next:'下次加'},
+  {id:press.id,trend:'progressing',sets:[{index:1,type:'working',weight:30,reps:10,rest:150},{index:2,type:'working',weight:30,reps:10,rest:150}],why:'30kg×10 [数据]',next:'加 2.5kg'}
+ ]}),plan,{now:NOW,selected});
  assert.deepEqual(draft.exercises.map(row=>row.id),[a.id,b.id,press.id,fly.id]);
- assert.equal(draft.exercises.find(row=>row.id===press.id).trend,'insufficient');
+ assert.equal(draft.exercises.find(row=>row.id===press.id).setPlan.length,2);
+ assert.equal(draft.exercises.find(row=>row.id===press.id).why,'30kg×10 [数据]');
+ assert.equal(draft.exercises.find(row=>row.id===fly.id).trend,'insufficient');
  assert.equal(draft.exercises.find(row=>row.id===a.id).setPlan.length,1);
  const apply=dayApplyPayload(draft);
  assert.deepEqual(apply.ids,[press.id,fly.id]);
  applyDayPlan(d,plan,apply,NOW);
  assert.deepEqual(dailyExercises(d,plan,NOW).map(item=>item.id),[press.id,fly.id]);
  assert.ok(plan.daily.overrides[a.id].setPlan);
+ assert.equal(plan.daily.overrides[press.id].setPlan.length,2);
  assert.equal(plan.daily.overrides[a.id].rest,120);
  assert.equal(todayExercises(d,plan,NOW).find(item=>item.id===a.id).rest,120);
  validate(d);

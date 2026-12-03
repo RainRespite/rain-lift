@@ -80,7 +80,8 @@ export function parseDayRecommendation(text,plan,{now=Date.now(),evidence={},sci
  if(!fixed.length&&!optional.length&&!todayList.length)throw Error('这个计划还没有动作。');
  let data;try{data=JSON.parse(extractJsonObject(text));}catch(error){if(String(error.message).startsWith('AI '))throw error;throw Error('AI 返回的 JSON 无法解析，请重试。');}
  const todayIDs=new Set(todayList.map(e=>e.id)),extras=todayList.filter(e=>!optionalIDs.has(e.id)),
-  byID=new Map([...fixed,...optional,...extras].map(e=>[e.id,e]));
+  byID=new Map();
+ for(const e of [...fixed,...optional,...extras,...(Array.isArray(selected)?selected:[])])if(e&&typeof e.id==='string'&&!byID.has(e.id))byID.set(e.id,e);
  const hints=science?.evidence??evidence??{};
  const seen=new Set(),given=new Map();let ignored=0;
  for(const item of Array.isArray(data.exercises)?data.exercises:[]){
