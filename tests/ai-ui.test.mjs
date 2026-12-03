@@ -180,6 +180,8 @@ test('AI day recommendation plans each selected set and can be edited, applied a
   const saved=JSON.parse(storage.getItem(TRAINING_KEY));
   assert.deepEqual(saved.plans[0].daily.ids,[fly.id]);
   assert.equal(saved.plans[0].daily.overrides[bench.id].setPlan.length,2);
+  assert.equal(saved.plans[0].daily.overrides[bench.id].rest,150);
+  assert.match(app.html,/休息 150 秒/);
   app.action('ai-day-toggle',{plan:plan.id,id:fly.id});
   app.action('ai-day-apply',{plan:plan.id});
   assert.deepEqual(JSON.parse(storage.getItem(TRAINING_KEY)).plans[0].daily.ids,[]);

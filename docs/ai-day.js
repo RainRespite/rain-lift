@@ -89,6 +89,7 @@ export function parseDayRecommendation(text,plan,{now=Date.now(),evidence={},sci
     id:e.id,name:e.name,unit:e.unit,fixed:isFixed,
     source:isFixed?'fixed':optionalIDs.has(e.id)?'plan':'library',
     sets:working.length||setPlan.length,reps:[...e.reps],weight:working[0]?.weight??e.weight,
+    rest:working.at(-1)?.rest??setPlan.find(set=>set.rest!=null)?.rest??e.rest,
     setPlan,trend,why,next,include:true
    };
   });
@@ -232,7 +233,7 @@ export function dayApplyPayload(draft){
  const included=draft.exercises.filter(e=>e.fixed||e.include!==false),overrides={},
   chosen=new Set(included.map(e=>e.id)),
   skipFixed=draft.mode==='library'?[...new Set(draft.skipFixed??[])].filter(id=>!chosen.has(id)):[];
- for(const e of included)overrides[e.id]={target:e.sets,reps:[...e.reps],weight:e.weight,...(Array.isArray(e.setPlan)&&e.setPlan.length?{setPlan:e.setPlan.map(set=>({...set}))}:{})};
+ for(const e of included)overrides[e.id]={target:e.sets,reps:[...e.reps],weight:e.weight,...(e.rest!==undefined?{rest:e.rest}:{}),...(Array.isArray(e.setPlan)&&e.setPlan.length?{setPlan:e.setPlan.map(set=>({...set}))}:{})};
  return {ids:included.filter(e=>!e.fixed).map(e=>e.id),overrides,...(skipFixed.length?{skipFixed}:{})};
 }
 

@@ -96,6 +96,8 @@ test('plan mode sends today\'s picks to the AI and pre-includes them in the draf
  applyDayPlan(d,plan,apply,NOW);
  assert.deepEqual(dailyExercises(d,plan,NOW).map(item=>item.id),[press.id,fly.id]);
  assert.ok(plan.daily.overrides[a.id].setPlan);
+ assert.equal(plan.daily.overrides[a.id].rest,120);
+ assert.equal(todayExercises(d,plan,NOW).find(item=>item.id===a.id).rest,120);
  validate(d);
 });
 

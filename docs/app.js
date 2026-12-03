@@ -67,14 +67,16 @@ function dayPage(){
   candidates=planOptionalExercises(p).filter(e=>!chosenIDs.has(e.id)),total=[...fixed,...chosen],overrides=dayOverrides(p);
  const overrideText=e=>{
   const override=overrides[e.id];if(!override)return '';
+  const setLines=Array.isArray(override.setPlan)&&override.setPlan.length?`<div class="ai-day-sets">${override.setPlan.map(set=>`<span>${set.index}. ${fmt(set.weight)} ${esc(e.unit)}×${set.reps}${set.rest?` · 休息 ${set.rest}s`:''}</span>`).join('')}</div>`:'';
+  if(setLines)return setLines;
   const bits=[];
   if(override.target!==undefined)bits.push(override.target+' 组');
   if(override.reps)bits.push(override.reps.join('/')+' 次');
   if(override.weight!==undefined)bits.push(fmt(override.weight)+' '+esc(e.unit));
-  const setLines=Array.isArray(override.setPlan)&&override.setPlan.length?`<div class="ai-day-sets">${override.setPlan.map(set=>`<span>${set.index}. ${fmt(set.weight)} ${esc(e.unit)}×${set.reps}${set.rest?` · 休息 ${set.rest}s`:''}</span>`).join('')}</div>`:'';
-  return (bits.length?`<small class="day-override">今日：${bits.join(' · ')}</small>`:'')+setLines;
+  return bits.length?`<small class="day-override">今日：${bits.join(' · ')}</small>`:'';
  };
- const row=(e,i,actions)=>`<div class="editor-item"><div><b>${i+1}. ${esc(e.name)}</b>${groupTag(e)}<small>${e.target} 组 · 休息 ${e.rest} 秒</small>${overrideText(e)}</div><div class="mini-actions">${actions}</div></div>`;
+ const effective=e=>{const override=overrides[e.id];return {target:override?.target??e.target,rest:override?.rest??e.rest,weight:override?.weight??e.weight};};
+ const row=(e,i,actions)=>{const eff=effective(e);return `<div class="editor-item"><div><b>${i+1}. ${esc(e.name)}</b>${groupTag(e)}<small>${eff.target} 组 · 休息 ${eff.rest} 秒 · ${fmt(eff.weight)} ${esc(e.unit)}</small>${overrideText(e)}</div><div class="mini-actions">${actions}</div></div>`;};
  const section=(title,list,actions)=>list.length?`<section class="day-section"><h2 class="section-heading">${title}<span class="count">${list.length}</span></h2><div class="editor-list">${list.map((e,i)=>row(e,i,actions(e))).join('')}</div></section>`:'';
  const clear=Object.keys(overrides).length?`<button class="text-button" data-action="day-clear-overrides" data-plan="${p.id}">清除今日组次/重量调整</button>`:'',
   skippedSection=section('今天已跳过的固定动作',skippedList,e=>`<button data-action="day-unskip" data-id="${e.id}">恢复固定</button>`),
