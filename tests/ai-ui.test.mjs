@@ -188,7 +188,9 @@ test('day data carries goal, history, weekly volume and per-session stats',async
   assert.equal(data.weeklyVolume['胸'].setsLast7d,3);
   assert.equal(data.weeklyVolume['胸'].selectedToday,1);
   assert.equal(data.exercises[0].stats.length,1);
-  assert.equal(data.exercises[0].stats[0].e1rm,66.7);
+  assert.equal(data.exercises[0].stats[0].e1rm,null,'unknown load mode must not produce an external-load Epley estimate');
+  assert.deepEqual(data.exercises[0].latestTopSet,{weight:50,reps:10});
+  assert.equal(data.exercises[0].bestE1rmSet,null);
   assert.equal(data.exercises[0].stats[0].volumeLoad,1500);
   assert.equal(data.exercises[0].stats[0].avgReps,10);
   assert.equal(data.exercises[0].stats[0].avgRpe,null);

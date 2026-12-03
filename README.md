@@ -1,6 +1,6 @@
 # Rain Lift 网页版
 
-添加到 iPhone 主屏幕的离线训练记录工具：纯静态 HTML/CSS/ES modules，无构建步骤、无外部运行依赖。当前版本 **v2.4.0**（以 `package.json` 为准）。
+添加到 iPhone 主屏幕的离线训练记录工具：纯静态 HTML/CSS/ES modules，无构建步骤、无外部运行依赖。当前版本 **v2.4.1**（以 `package.json` 为准）。
 
 正式入口：[https://rainrespite.github.io/rain-lift/](https://rainrespite.github.io/rain-lift/)（GitHub Pages，`main` 分支 `docs/` 目录）。Sites 是另一独立入口，数据与正式入口不互通，不作为手机入口。
 
@@ -13,10 +13,9 @@
 
 ## 交接状态（给下一个智能体）
 
-- 基线：v2.4.0 发布提交 `938e504`、标签 `v2.4.0`；其后可能只有文档提交。工作区应保持干净。
-- 测试：`npm test` 426 项通过、0 失败；最近一次浏览器 QA 见 [qa/v2.4.0/browser.txt](qa/v2.4.0/browser.txt)。
-- 推送阻塞：命令行 `gh` token 对 `RainRespite/rain-lift` 返回 **403**；提交与标签都在本地。GitHub Desktop 已安装并打开过仓库，可用它推送；或先 `gh auth refresh -h github.com -s repo`。
-- 线上 GitHub Pages 仍为 **v2.2.4**，落后本地 2.4.0；推送后需核对线上 `APP_VERSION`、SW 缓存与设置页版本。
+- 基线：v2.4.1 发布候选基于 `main` 的 v2.4.0（`c3d2bf2`）；发布门禁完成后推送 `main` 与 `v2.4.1` 标签。
+- 测试：发布前 `npm test` 431 项通过、0 失败；训练场景与动作库浏览器 QA 见 [qa/v2.4.1/training.txt](qa/v2.4.1/training.txt)、[qa/v2.4.1/browser.txt](qa/v2.4.1/browser.txt)。
+- 当前原手机入口仍为 **v2.4.0**；推送后核对线上 `APP_VERSION`、SW 缓存与静态资源。
 - 样本数据：用户常用 `/Users/rain/Downloads/RainLift-2026-12-01.json`（32 次训练，含个人备注）。**不要提交到公开仓库**；换机器时该文件可能不存在。
 - 接手前先读 [AGENTS.md](AGENTS.md)、[CHANGELOG.md](CHANGELOG.md) 顶部与 [版本工作记录索引](docs/version-work-records.md)。
 

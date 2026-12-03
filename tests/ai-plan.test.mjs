@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {initial,exercise,start,record,finish} from '../dist/data.js';
-import {buildDayEvidence} from '../dist/ai-plan.js';
+import {setPerformance} from '../dist/performance.js';
+import {buildDayDetail,buildDayEvidence} from '../dist/ai-plan.js';
 import {parseDayRecommendation} from '../dist/ai-day.js';
 
 const NOW=Date.parse('2026-11-29T12:00:00+08:00');
@@ -95,4 +96,13 @@ test('day evidence keeps five recent sessions with set counts for the AI',()=>{
  assert.equal(recent[0].setCount,3);
  assert.equal(recent[0].sets.length,3);
  assert.match(recent[0].date,/2026-11-\d{2}/);
+});
+
+test('rated normal sets stay paired working records in day details',()=>{
+ const {training,plan}=trained(10,70,2),movement=training.history[0].movements[0];
+ setPerformance(movement.sets[0],{setType:'normal',toFailure:false,effort:{kind:'exact',rpe:10}},true);
+ setPerformance(movement.sets[1],{setType:'normal',toFailure:true,effort:{kind:'exact',rpe:10}},true);
+ const row=buildDayDetail(training,plan.exercises,{now:NOW})[plan.exercises[0].id].recent[0];
+ assert.deepEqual(row.sets.map(set=>set.type),['working','failure']);
+ assert.deepEqual(row.sets.map(set=>set.rpe),[10,10]);
 });

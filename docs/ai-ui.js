@@ -1,11 +1,11 @@
-import {AI_KEY_MAX,AI_MODELS,clearAISettings,maskKey,readAIChat,readAISettings,streamChat,testConnection,writeAIChat,writeAISettings} from './ai-client.js?v=2.4.0';
-import {ANALYZE_REQUEST,SCIENCE_REFS,SCIENCE_REFERENCES,TRAINING_PRINCIPLES,buildReportForAI,libraryCandidatesPayload,messagesForAI,messagesForDayPlan,messagesForLibraryDay} from './ai-context.js?v=2.4.0';
-import {buildChatBrief,buildDayBrief} from './ai-brief.js?v=2.4.0';
-import {buildDayDetail} from './ai-plan.js?v=2.4.0';
-import {clearDayDraft,dayApplyPayload,parseDayRecommendation,parseLibraryRecommendation,readDayDraft,toggleDayExercise,updateDayExercise,writeDayDraft} from './ai-day.js?v=2.4.0';
-import {buildDayScience,readiness,weeklyVolume} from './training-science.js?v=2.4.0';
-import {dailyExercises,dayKey,exerciseGroupLabel,libraryExercises,todayExercises,usedExerciseGroups} from './data.js?v=2.4.0';
-import {getExerciseLoadType} from './exercise-meta.js?v=2.4.0';
+import {AI_KEY_MAX,AI_MODELS,clearAISettings,maskKey,readAIChat,readAISettings,streamChat,testConnection,writeAIChat,writeAISettings} from './ai-client.js?v=2.4.1';
+import {ANALYZE_REQUEST,SCIENCE_REFS,SCIENCE_REFERENCES,TRAINING_PRINCIPLES,buildReportForAI,libraryCandidatesPayload,messagesForAI,messagesForDayPlan,messagesForLibraryDay} from './ai-context.js?v=2.4.1';
+import {buildChatBrief,buildDayBrief} from './ai-brief.js?v=2.4.1';
+import {buildDayDetail} from './ai-plan.js?v=2.4.1';
+import {clearDayDraft,dayApplyPayload,parseDayRecommendation,parseLibraryRecommendation,readDayDraft,toggleDayExercise,updateDayExercise,writeDayDraft} from './ai-day.js?v=2.4.1';
+import {buildDayScience,readiness,weeklyVolume} from './training-science.js?v=2.4.1';
+import {dailyExercises,dayKey,exerciseGroupLabel,libraryExercises,todayExercises,usedExerciseGroups} from './data.js?v=2.4.1';
+import {getExerciseLoadType} from './exercise-meta.js?v=2.4.1';
 
 // The AI tab is read-only: it never writes training, health, metadata or plans.
 // The report is generated locally and only leaves the device after an explicit send.
@@ -326,13 +326,22 @@ export function createAIUI({storage,training,trainingError=()=>null,reportInputs
   ensureConsent(current,()=>startDay(plan,current,data,detail,selected),{label:'今日已选动作的最近 5 次逐组记录、身体档案、本周组数与恢复状态',preview:`<data>\n${JSON.stringify(data)}\n</data>`,scope:'day',info:{text:''}});
  }
 
- function statsForRecent(row){
+ function statsForRecent(row,externalLoad){
   const work=(row.sets??[]).filter(set=>set.type==='working'||set.type==='failure'),
    weights=work.map(set=>set.weight),reps=work.map(set=>set.reps),
-   e1rms=work.filter(set=>set.reps<=12).map(set=>set.weight*(1+set.reps/30)),
+   e1rmRows=externalLoad?work.filter(set=>set.reps<=12).map(set=>({...set,e1rm:set.weight*(1+set.reps/30)})):[],
+   e1rms=e1rmRows.map(set=>set.e1rm),
    rpes=work.map(set=>set.rpe).filter(value=>Number.isFinite(value)),
-   round=(value,digits=1)=>Math.round(value*10**digits)/10**digits;
+   round=(value,digits=1)=>Math.round(value*10**digits)/10**digits,
+   setRecord=set=>set?{weight:set.weight,reps:set.reps,...(Number.isFinite(set.rpe)?{rpe:set.rpe}:{})}:null,
+   topSet=work.reduce((best,set)=>!best||set.weight>best.weight||(set.weight===best.weight&&set.reps>best.reps)?set:best,null),
+   maxRepsSet=work.reduce((best,set)=>!best||set.reps>best.reps||(set.reps===best.reps&&set.weight>best.weight)?set:best,null),
+   bestE1rmSet=e1rmRows.reduce((best,set)=>!best||set.e1rm>best.e1rm?set:best,null);
   return {
+   date:row.date??null,
+   topSet:setRecord(topSet),
+   bestE1rmSet:bestE1rmSet?{...setRecord(bestE1rmSet),e1rm:round(bestE1rmSet.e1rm)}:null,
+   maxRepsSet:setRecord(maxRepsSet),
    topWeight:weights.length?Math.max(...weights):null,
    topReps:reps.length?Math.max(...reps):null,
    e1rm:e1rms.length?round(Math.max(...e1rms)):null,
@@ -356,13 +365,18 @@ export function createAIUI({storage,training,trainingError=()=>null,reportInputs
    exercises:selected.map(e=>{
     const item=detail[e.id]??{recent:[],lastTrainedHoursAgo:null},
      loadType=getExerciseLoadType(data,e,inputs?.metadata??null);
+    const recentRows=item.recent??[];
+    item.loadMode=loadType==='unknown'&&recentRows.some(row=>row.loadMode==='external')?'external':loadType;
+    const stats=recentRows.map(row=>statsForRecent(row,item.loadMode==='external'&&(row.loadMode==='external'||row.loadMode==='legacy'||row.loadMode==null))),
+     bestE1rmSet=stats.map(row=>row.bestE1rmSet&&({...row.bestE1rmSet,date:row.date})).filter(Boolean).sort((a,b)=>b.e1rm-a.e1rm)[0]??null,
+     highEffortSets=item.loadMode==='external'?recentRows.slice(0,3).flatMap((row,index)=>(row.sets??[]).filter(set=>(set.type==='working'||set.type==='failure')&&Number.isFinite(set.rpe)&&set.rpe>=9.5&&!recentRows.slice(0,index).some(newer=>(newer.sets??[]).some(later=>(later.type==='working'||later.type==='failure')&&later.weight>=set.weight&&later.reps>=set.reps))).map(set=>({date:row.date,weight:set.weight,reps:set.reps,rpe:set.rpe}))):[];
     return {
      id:e.id,name:e.name,group:exerciseGroupLabel(e),unit:e.unit,
-     loadMode:loadType==='bodyweight'?'bodyweight_plus_extra':(loadType==='unknown'?'external':loadType),
+     loadMode:item.loadMode==='bodyweight'?'bodyweight_plus_extra':(item.loadMode==='unknown'?'external':item.loadMode),
      step:e.step,defaultWeight:e.weight,repRange:[Math.min(...e.reps),Math.max(...e.reps)],
      defaultTarget:e.target,defaultRest:e.rest,
      lastTrainedHoursAgo:item.lastTrainedHoursAgo,recent:item.recent,
-     stats:(item.recent??[]).map(statsForRecent)
+     stats,latestTopSet:stats[0]?.topSet??null,bestE1rmSet,bestE1rm:bestE1rmSet?.e1rm??null,highEffortSets
     };
    })
   };

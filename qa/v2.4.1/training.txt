@@ -1,0 +1,57 @@
+== Rain Lift v2.4.1 训练页/同意/截断核验（headless Chrome，iPhone 390×844 视口）==
+合成数据：卧推最新70×10/10/50/50、旧75×5 RPE10；上胸最近70×8/10、较早70×12；下胸动作无历史；不是 iPhone 真机
+
+[1] 首次同意弹窗
+点击「训练」
+点击「今日训练」
+点击「AI 生成今日推荐」
+弹窗含 undefined：false
+弹窗文案为今日推荐数据：true
+弹窗文案仍写训练简报：false
+screenshot → qa/v2.4.1/04-consent.png
+点击「同意并开始」
+
+[2] JSON 截断报错路径
+显示截断错误：true
+screenshot → qa/v2.4.1/09-truncation.png
+
+[3] 重新生成并检查护栏/参考文献
+点击「AI 生成今日推荐」
+用户场景75kg×10被限制为：70/70/70kg
+卧推护栏：第1、2、3组已按近5次最高 e1RM 估值限重
+错误“最近一次75kg×5”已改写：true
+上胸记录与组数：最近一次（2026-12-02）：70kg×8、70kg×10；建议按这次实际表现核对 [数据]；3组
+下胸组数与均衡提示：4组；第1组已按安全范围调整；第2组已按安全范围调整；第3组已按安全范围调整；第4组已按安全范围调整；第5组已按安全范围调整；组数已在胸动作间均衡：5→4
+三动作总组数保持10：10
+请求含成对最新组和e1RM：true
+无历史动作 trend：insufficient
+无历史动作重量：17.5（默认 15，允许 ±1 step）
+无历史动作 guardNotes：第1组已按安全范围调整；第2组已按安全范围调整；第3组已按安全范围调整；第4组已按安全范围调整；第5组已按安全范围调整；组数已在胸动作间均衡：5→4
+卡片显示参考文献：true
+卡片显示 ACSM2009：true
+screenshot → qa/v2.4.1/05-plan-draft.png
+点击「采用为今日计划」
+
+[4] 训练页逐组推荐与打勾/下一组
+点击「开始训练」
+开始训练提示：已应用到今天
+显示逐组行：true
+显示 RIR/休息：true
+screenshot → qa/v2.4.1/04-training-setplan.png
+点击「次 · 完成」
+第一组打勾：true
+下一组高亮：true
+screenshot → qa/v2.4.1/06-training-recorded.png
+
+[5] 仅汇总的推荐
+显示汇总行：true
+screenshot → qa/v2.4.1/07-training-summary.png
+
+[6] 次日不再显示
+次日训练页不显示今日推荐：true
+screenshot → qa/v2.4.1/08-next-day.png
+
+[7] 控制台与布局
+假 AI 请求总数：2
+Runtime 异常事件：0
+横向溢出：false

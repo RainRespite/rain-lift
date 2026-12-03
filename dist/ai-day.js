@@ -1,6 +1,6 @@
-import {dailyExercises,dayKey,libraryExercises,planFixedExercises,planOptionalExercises} from './data.js?v=2.4.0';
-import {SCIENCE_REFS} from './ai-context.js?v=2.4.0';
-import {applyDayScience} from './training-science.js?v=2.4.0';
+import {dailyExercises,dayKey,libraryExercises,planFixedExercises,planOptionalExercises} from './data.js?v=2.4.1';
+import {SCIENCE_REFS} from './ai-context.js?v=2.4.1';
+import {applyDayScience} from './training-science.js?v=2.4.1';
 
 export const AI_DAY_KEY='rainlift.ai.day.v1';
 
@@ -63,11 +63,18 @@ function validateEvidence(value){
 function validDaySetPlan(value,exercise,detailRow){
  if(!Array.isArray(value)||!value.length||value.length>8)return null;
  const recent=detailRow?.recent??[],
-  current=recent.find(row=>(row.sets??[]).some(set=>set.type==='working'||set.type==='failure')),
+  step=Number.isFinite(exercise.step)&&exercise.step>=.01?exercise.step:null,
+  externalRows=recent.filter(row=>row.loadMode==='external'||(detailRow?.loadMode==='external'&&(row.loadMode==='legacy'||row.loadMode==null))),
+  isExternal=detailRow?.loadMode==='external'||(!['bodyweight','bodyweight_plus_extra'].includes(detailRow?.loadMode)&&externalRows.length>0),
+  loadRows=isExternal?externalRows:recent,
+  current=loadRows.find(row=>(row.sets??[]).some(set=>set.type==='working'||set.type==='failure')),
   work=(current?.sets??[]).filter(set=>set.type==='working'||set.type==='failure'),
   ref=work.length?Math.max(...work.map(set=>set.weight)):null,
-  step=Number.isFinite(exercise.step)&&exercise.step>=.01?exercise.step:null,
-  guardNotes=[],out=[];
+  historicalWork=externalRows.flatMap(row=>(row.sets??[]).filter(set=>(set.type==='working'||set.type==='failure')&&validWeight(set.weight)&&Number.isInteger(set.reps)&&set.reps<=12)),
+  bestE1rm=isExternal&&historicalWork.length?Math.max(...historicalWork.map(set=>set.weight*(1+set.reps/30))):null,
+  highEffortSets=isExternal?externalRows.slice(0,3).flatMap((row,index)=>(row.sets??[]).filter(set=>(set.type==='working'||set.type==='failure')&&validWeight(set.weight)&&Number.isInteger(set.reps)&&Number.isFinite(set.rpe)&&set.rpe>=9.5&&!externalRows.slice(0,index).some(newer=>(newer.sets??[]).some(later=>(later.type==='working'||later.type==='failure')&&later.weight>=set.weight&&later.reps>=set.reps)))):[],
+  guardNotes=[],out=[],e1rmAdjusted=[],highEffortAdjusted=[];
+ const floorToStep=weight=>step===null?weight:Math.max(0,Math.floor((weight+1e-9)/step)*step);
  for(const [index,set] of value.entries()){
   if(!set||typeof set!=='object')return null;
   const type=SET_TYPES.includes(set.type)?set.type:'working';
@@ -82,6 +89,17 @@ function validDaySetPlan(value,exercise,detailRow){
    }
   }
   if(!(Number.isInteger(set.reps)&&set.reps>=1&&set.reps<=999))return null;
+  if((type==='working'||type==='failure')&&isExternal&&set.reps<=12&&bestE1rm!==null){
+   const maxWeight=floorToStep(bestE1rm/(1+set.reps/30));
+   if(weight>maxWeight){weight=maxWeight;e1rmAdjusted.push(index+1);}
+  }
+  if(type==='working'&&isExternal&&step!==null){
+   const highEffort=highEffortSets.find(item=>weight>=item.weight&&set.reps>=item.reps);
+   if(highEffort){
+    const lower=floorToStep(Math.max(0,highEffort.weight-step));
+    if(weight>lower){weight=lower;highEffortAdjusted.push(index+1);}
+   }
+  }
   let rest=null;
   if(set.rest!=null){
    if(!(Number.isInteger(set.rest)&&set.rest>=15&&set.rest<=3600))return null;
@@ -90,7 +108,54 @@ function validDaySetPlan(value,exercise,detailRow){
   const note=cleanText(set.note,30);
   out.push({index:index+1,type,weight,reps:set.reps,rest,...(note?{note}:{})});
  }
+ if(e1rmAdjusted.length)guardNotes.push(`第${e1rmAdjusted.join('、')}组已按近5次最高 e1RM 估值限重`);
+ if(highEffortAdjusted.length)guardNotes.push(`第${highEffortAdjusted.join('、')}组已避开近3次 RPE≥9.5 高强度重量`);
  return {setPlan:out,guardNotes,hasHistory:ref!=null};
+}
+function setWorkCount(row){return (row.setPlan??[]).filter(set=>set.type==='working'||set.type==='failure').length;}
+function rebalanceGroupSetPlans(rows,selected){
+ const groups=new Map((selected??[]).filter(exercise=>typeof exercise?.group==='string'&&exercise.group.trim()).map(exercise=>[exercise.id,exercise.group.trim()]));
+ const byGroup=new Map();
+ for(const row of rows){const group=groups.get(row.id);if(!group)continue;if(!byGroup.has(group))byGroup.set(group,[]);byGroup.get(group).push(row);}
+ for(const [group,members] of byGroup){
+  if(members.length<2)continue;
+  let moves=0;
+  while(moves<64){
+   const ranked=members.map((row,index)=>({row,index,count:setWorkCount(row)})).filter(item=>item.count>0).sort((a,b)=>a.count-b.count||a.index-b.index);
+   if(ranked.length<2)break;
+   const recipient=ranked[0],donor=ranked.at(-1);
+   if(donor.count-recipient.count<=2||recipient.count>=8||donor.count<=1)break;
+   const donorIndex=donor.row.setPlan.reduce((last,set,index)=>set.type==='working'?index:last,-1);
+   const recipientSet=[...recipient.row.setPlan].reverse().find(set=>set.type==='working');
+   if(donorIndex<0||!recipientSet)break;
+   donor.row.setPlan.splice(donorIndex,1);
+   recipient.row.setPlan.push({...recipientSet,type:'working',index:recipient.row.setPlan.length+1});
+   for(const row of [recipient.row,donor.row]){
+    row.setPlan.forEach((set,index)=>{set.index=index+1;});
+    const working=row.setPlan.filter(set=>set.type==='working'||set.type==='failure');
+    row.sets=working.length||row.setPlan.length;
+    row.rest=working.at(-1)?.rest??row.rest;
+    row.guardNotes??=[];
+   }
+   recipient.row.guardNotes.push(`组数已在${group}动作间均衡：${recipient.count}→${recipient.count+1}`);
+   donor.row.guardNotes.push(`组数已在${group}动作间均衡：${donor.count}→${donor.count-1}`);
+   moves++;
+  }
+ }
+}
+function hasFalseLatestSetClaim(why,detailRow){
+ if(!/(最近|上次|上一次)/.test(why))return false;
+ const recent=detailRow?.recent??[],latest=recent[0],work=(latest?.sets??[]).filter(set=>set.type==='working'||set.type==='failure');
+ if(!latest||!work.length)return false;
+ const pairs=[...why.matchAll(/(\d+(?:\.\d+)?)\s*(?:kg|公斤)\s*[×x]\s*(\d+)(?:次)?/gi)];
+ const weights=[...why.matchAll(/(\d+(?:\.\d+)?)\s*(?:kg|公斤)/gi)];
+ return pairs.some(match=>!work.some(set=>set.weight===Number(match[1])&&set.reps===Number(match[2])))||weights.some(match=>!work.some(set=>set.weight===Number(match[1])));
+}
+function factualLatestWhy(detailRow,guardNotes,unit){
+ const latest=detailRow?.recent?.[0],work=(latest?.sets??[]).filter(set=>set.type==='working'||set.type==='failure');
+ if(!latest||!work.length)return '历史记录不足，按本地重量校验处理 [数据]';
+ const actual=work.map(set=>`${set.weight}${unit}×${set.reps}`).join('、');
+ return `最近一次（${latest.date}）：${actual}；${guardNotes.length?'推荐已按逐组记录校验':'建议按这次实际表现核对'} [数据]`.slice(0,120);
 }
 
 function extractJsonObject(text){
@@ -146,12 +211,15 @@ export function parseDayRecommendation(text,plan,{now=Date.now(),evidence={},sci
    let setPlan=guard?.setPlan??null,guardNotes=guard?.guardNotes??[],
     trend=TRENDS.includes(item?.trend)?item.trend:'stable',
     why=cleanText(item?.why,120);
-   const next=cleanText(item?.next,60),evidence=validateEvidence(item?.evidence);
+   const next=cleanText(item?.next,60);let evidence=validateEvidence(item?.evidence);
    if(!setPlan){setPlan=defaultSetPlan(e);trend='insufficient';why=why||'AI 未返回该动作，沿用默认 [数据]';guardNotes=[];}
    if(!hasHistory&&setPlan.length&&!why.startsWith('AI 未返回')){
     trend='insufficient';
     why=`历史不足 [数据]${why?`；${why}`:''}`.slice(0,120);
    }
+   const falseLatestClaim=hasFalseLatestSetClaim(why,detail?.[e.id]);
+   if(falseLatestClaim)why=factualLatestWhy(detail?.[e.id],guardNotes,e.unit);
+   if(falseLatestClaim||guardNotes.some(note=>/e1RM|RPE≥9\.5/.test(note)))evidence=[{ref:null,tag:'数据',claim:'负重已按本地逐组记录校验'}];
    const working=setPlan.filter(set=>set.type==='working'||set.type==='failure');
    return {
     id:e.id,name:e.name,unit:e.unit,fixed:isFixed,
@@ -161,6 +229,7 @@ export function parseDayRecommendation(text,plan,{now=Date.now(),evidence={},sci
     setPlan,trend,why,next,evidence,guardNotes,include:true
    };
   });
+  rebalanceGroupSetPlans(rows,selected);
  }else{
   rows=[...fixed.map(e=>[e,true]),...optional.map(e=>[e,false]),...extras.map(e=>[e,false])].map(([e,isFixed])=>{
    const item=given.get(e.id),suggestion=hints?.[e.id]?.suggest,isToday=todayIDs.has(e.id);

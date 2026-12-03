@@ -129,6 +129,79 @@ test('pyramid and backoff sets survive, out-of-range weights clamp with guard no
  assert.deepEqual(draft.exercises[0].guardNotes,['第3组已按安全范围调整','第4组已按安全范围调整']);
 });
 
+test('paired recent evidence blocks 75×10, corrects a false latest-set reason, and balances chest sets',()=>{
+ const {plan}=fixture();
+ const press=exercise('器械卧推',70,[8,10,12]),upper=exercise('器械上胸',30,[8,10,12]),cable=exercise('龙门架夹下胸',15,[12,15,20]);
+ for(const e of [press,upper,cable])e.group='胸';
+ plan.exercises=[press,upper,cable];
+ const detail={
+  [press.id]:{loadMode:'external',recent:[
+   {date:'2026-12-02',sets:[
+    {type:'working',weight:70,reps:10},{type:'working',weight:70,reps:10},
+    {type:'working',weight:50,reps:10},{type:'working',weight:50,reps:10}
+   ]},
+   {date:'2026-11-24',sets:[
+    {type:'working',weight:70,reps:8},{type:'working',weight:70,reps:8},
+    {type:'working',weight:70,reps:7,rpe:10},{type:'working',weight:75,reps:5,rpe:10}
+   ]}
+  ]},
+  [upper.id]:{loadMode:'external',recent:[
+   {date:'2026-12-02',sets:[{type:'working',weight:70,reps:8},{type:'working',weight:70,reps:10}]},
+   {date:'2026-11-16',sets:[{type:'working',weight:70,reps:12}]}
+  ]}
+ };
+ const rec=(weight,reps)=>({type:'working',weight,reps,rest:180,note:'RIR2'});
+ const draft=parseDayRecommendation(json({exercises:[
+  {id:press.id,trend:'progressing',why:'最近一次75kg×5次，已达上限；上次10次，故加重至75kg',sets:[rec(75,10),rec(75,10),rec(75,10)]},
+  {id:upper.id,trend:'stable',why:'最近一次70kg×12次，已到上限',sets:[rec(30,10),rec(30,10)]},
+  {id:cable.id,trend:'stable',why:'15kg×15 [数据]',sets:[rec(15,15),rec(15,15),rec(15,15),rec(15,15),rec(15,15)]}
+ ]}),plan,{now:NOW,selected:[press,upper,cable],detail});
+ const rows=new Map(draft.exercises.map(row=>[row.id,row]));
+ assert.deepEqual(rows.get(press.id).setPlan.map(set=>set.weight),[70,70,70],'the Epley cap prevents a 75×10 prescription');
+ assert.match(rows.get(press.id).guardNotes.join(' '),/e1RM/);
+ assert.match(rows.get(press.id).why,/2026-12-02.*70kg×10/,'the false “latest 75×5” claim is replaced with the actual latest set');
+ assert.deepEqual(rows.get(press.id).evidence,[{ref:null,tag:'数据',claim:'负重已按本地逐组记录校验'}],'a mismatched AI explanation cannot keep an unrelated citation');
+ assert.match(rows.get(upper.id).why,/2026-12-02.*70kg×8.*70kg×10/,'the earlier 70×12 result cannot be called the latest session');
+ assert.doesNotMatch(rows.get(upper.id).why,/70kg×12/);
+ assert.deepEqual([press,upper,cable].map(e=>rows.get(e.id).setPlan.length),[3,3,4]);
+ assert.equal([press,upper,cable].reduce((sum,e)=>sum+rows.get(e.id).setPlan.length,0),10,'set redistribution preserves total chest volume');
+ assert.match(rows.get(upper.id).guardNotes.join(' '),/组数.*均衡/);
+ assert.match(rows.get(cable.id).guardNotes.join(' '),/组数.*均衡/);
+});
+
+test('a recorded RPE 10 load is not reused for the same or more reps as a routine work set',()=>{
+ const {plan,press}=fixture();press.group='胸';
+ plan.exercises=[press];
+ const detail={[press.id]:{loadMode:'external',recent:[
+  {date:'2026-12-02',sets:[{type:'working',weight:70,reps:10}]},
+  {date:'2026-11-24',sets:[{type:'working',weight:75,reps:5,rpe:10}]}
+ ]}};
+ const draft=parseDayRecommendation(json({exercises:[{id:press.id,trend:'stable',why:'最近记录',sets:[{type:'working',weight:75,reps:5,rest:180,note:'RIR2'}]}]}),plan,{now:NOW,selected:[press],detail});
+ assert.equal(draft.exercises[0].setPlan[0].weight,72.5);
+ assert.match(draft.exercises[0].guardNotes.join(' '),/高强度/);
+});
+
+test('Epley guard does not reinterpret bodyweight plus extra-load records as external-load e1RM',()=>{
+ const {plan,press}=fixture();press.group='背';
+ plan.exercises=[press];
+ const detail={[press.id]:{loadMode:'bodyweight',recent:[
+  {date:'2026-12-02',loadMode:'bodyweight_plus_extra',sets:[{type:'working',weight:70,reps:10}]}
+ ]}};
+ const draft=parseDayRecommendation(json({exercises:[{id:press.id,trend:'stable',why:'按加重值保持',sets:[{type:'working',weight:75,reps:10,rest:180}]}]}),plan,{now:NOW,selected:[press],detail});
+ assert.equal(draft.exercises[0].setPlan[0].weight,75);
+ assert.equal(draft.exercises[0].guardNotes.length,0);
+});
+
+test('day prompt requires paired records and keeps RPE 10 distinct from a missed rep',()=>{
+ const {plan,a}=fixture();
+ const prompt=JSON.stringify(messagesForDayPlan({data:{exercises:[{id:a.id,name:a.name}]}}));
+ assert.match(prompt,/latestTopSet/);
+ assert.match(prompt,/bestE1rmSet/);
+ assert.match(prompt,/不得把.*topWeight.*topReps.*拼接/);
+ assert.match(prompt,/RPE≥9\.5/);
+ assert.match(prompt,/高强度.*不等于.*失败/);
+});
+
 test('no-history actions are limited to defaultWeight ± one step',()=>{
  const {plan,a}=fixture();
  const draft=parseDayRecommendation(json({exercises:[{id:a.id,trend:'progressing',why:'无历史 [数据]',sets:[{index:1,type:'working',weight:80,reps:8,rest:120}]}]}),plan,{now:NOW,selected:[a],detail:{}});

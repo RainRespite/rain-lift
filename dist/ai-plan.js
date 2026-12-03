@@ -1,8 +1,8 @@
 // Deterministic day-plan evidence: recent working sets per planned exercise,
 // plus a conservative next-session suggestion the AI may only nudge.
-import {identityConflict} from './data.js?v=2.4.0';
-import {getExerciseLoadType} from './exercise-meta.js?v=2.4.0';
-import {isWorkingSet,performanceDetails} from './performance.js?v=2.4.0';
+import {identityConflict} from './data.js?v=2.4.1';
+import {getExerciseLoadType} from './exercise-meta.js?v=2.4.1';
+import {isWorkingSet,performanceDetails} from './performance.js?v=2.4.1';
 
 export const EVIDENCE_LOOKBACK_DAYS = 120;
 export const EVIDENCE_SESSIONS = 5;
@@ -35,9 +35,11 @@ function compactSets(sets, mode) {
 }
 
 function detailSet(set, mode) {
-  const effort = set.performance?.effort;
+  const performance = set.performance, effort = performance?.effort,
+    recordedType = performance?.setType,
+    type = recordedType === 'normal' ? (performance?.toFailure ? 'failure' : 'working') : recordedType ?? 'working';
   return {
-    type: set.performance?.setType ?? 'working',
+    type,
     weight: mode === 'bodyweight_plus_extra' ? extraOf(set) : weightOf(set),
     reps: set.reps,
     rpe: effort && Number.isFinite(effort.rpe) ? effort.rpe : null,
@@ -63,7 +65,7 @@ export function buildDayDetail(training, exercises, {now = Date.now(), lookbackD
         const sets = movement.sets.filter(set => usableSet(set, now));
         if (!sets.length) continue;
         const mode = modeOf(sets);
-        recent.push({date: dateText(session.started), setCount: sets.filter(isEvidenceSet).length, sets: sets.map(set => detailSet(set, mode))});
+        recent.push({date: dateText(session.started), loadMode: mode, setCount: sets.filter(isEvidenceSet).length, sets: sets.map(set => detailSet(set, mode))});
         break;
       }
     }
