@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {initial} from '../dist/data.js';
-import {exportFull} from '../dist/backup.js';
+import {exportFull,parseFull,restoreFull} from '../dist/backup.js';
+import {AI_BASELINE_KEY,readBaseline,setBaselineExclusion,writeBaseline} from '../dist/ai-baseline.js';
 import {
  AI_CHAT_KEY,AI_CHAT_LIMIT,AI_SETTINGS_KEY,aiErrorMessage,clearAISettings,createSSEParser,
  maskKey,readAIChat,readAISettings,streamChat,writeAIChat,writeAISettings
@@ -66,6 +67,7 @@ test('streamChat streams deltas and sends only the key in the authorization head
  const body=JSON.parse(captured.options.body);
  assert.equal(body.stream,true);
  assert.equal(body.model,'qwen-flash');
+ assert.equal(body.enable_thinking,false);
  assert.equal(JSON.stringify(body).includes(KEY),false);
 });
 
@@ -105,4 +107,21 @@ test('full backups never include the AI key or chat partitions',()=>{
  assert.equal(raw.includes('private chat'),false);
  assert.equal(Object.hasOwn(backup.parts,AI_SETTINGS_KEY),false);
  assert.equal(Object.hasOwn(backup.parts,AI_CHAT_KEY),false);
+});
+
+test('full backups include baseline exclusions while still excluding AI settings, chat and keys',()=>{
+ const storage=new Storage(),training=initial();
+ writeAISettings(storage,{apiKey:KEY,model:'qwen-flash'});
+ writeAIChat(storage,[{role:'user',content:'private chat',at:1}]);
+ writeBaseline(storage,setBaselineExclusion({format:'rainlift-ai-baseline',version:1,excluded:{}},'exercise-1','session-1',true));
+ const backup=exportFull(storage,training);
+ const raw=JSON.stringify(backup);
+ assert.equal(raw.includes(KEY),false);
+ assert.equal(raw.includes('private chat'),false);
+ assert.equal(Object.hasOwn(backup.parts,AI_SETTINGS_KEY),false);
+ assert.equal(Object.hasOwn(backup.parts,AI_CHAT_KEY),false);
+ assert.match(backup.parts[AI_BASELINE_KEY],/exercise-1/);
+ const target=new Storage();
+ restoreFull(target,parseFull(JSON.stringify(backup)));
+ assert.equal(readBaseline(target).excluded['exercise-1']['session-1'],true);
 });

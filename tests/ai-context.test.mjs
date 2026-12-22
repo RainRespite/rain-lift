@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {initial,exercise,start,record,finish} from '../dist/data.js';
-import {ANALYZE_REQUEST,CONTEXT_LIMIT,DAY_SYSTEM_PROMPT,SCIENCE_REFS,messagesForAI,messagesForDayPlan,SYSTEM_PROMPT,buildReportForAI,compactContext} from '../dist/ai-context.js';
+import {ANALYZE_REQUEST,CONTEXT_LIMIT,SCIENCE_REFS,messagesForAI,SYSTEM_PROMPT,buildReportForAI,compactContext} from '../dist/ai-context.js';
 
 const health=()=>({format:'rainlift-health',version:1,timeZone:'Asia/Shanghai',records:[],lastImportAt:null});
 function fixture(){
@@ -57,24 +57,4 @@ test('questions are capped before they reach the API payload',()=>{
  assert.ok(messages.at(-1).content.length<2100);
  assert.match(ANALYZE_REQUEST,/不要编造数据/);
  assert.equal(CONTEXT_LIMIT,20000);
-});
-
-test('day plan messages carry the full per-set data block and strict citation rules',()=>{
- const training=fixture(),plan=training.plans[0];
- const data={date:'2026-12-02',profile:{bodyWeightKg:68},preferences:{includeWarmup:false},weeklyVolume:{胸:6},readiness:{status:'unknown',reasons:[],signals:{}},
-  exercises:[{id:plan.exercises[0].id,name:'卧推',group:'胸',unit:'kg',loadMode:'external',step:2.5,defaultWeight:40,repRange:[8,10],defaultTarget:3,defaultRest:120,lastTrainedHoursAgo:24,
-   recent:[{date:'2026-11-28',setCount:3,sets:[{type:'working',weight:40,reps:12,rpe:8,rest:null}]}]}]};
- const messages=messagesForDayPlan({data});
- assert.equal(messages.length,2);
- assert.equal(messages[0].role,'system');
- assert.equal(messages[0].content,DAY_SYSTEM_PROMPT);
- assert.match(messages[1].content,/<data>/);
- assert.match(messages[1].content,/"weight":40/);
- assert.match(DAY_SYSTEM_PROMPT,/只输出一个 JSON/);
- assert.match(DAY_SYSTEM_PROMPT,/不增加、不删除、不替换/);
- assert.match(DAY_SYSTEM_PROMPT,/决策步骤/);
- assert.match(DAY_SYSTEM_PROMPT,/evidence/);
- assert.match(DAY_SYSTEM_PROMPT,/不超过 120 字/);
- assert.match(DAY_SYSTEM_PROMPT,/文献\|经验\|数据/);
- for(const id of Object.keys(SCIENCE_REFS))assert.ok(DAY_SYSTEM_PROMPT.includes(id),`prompt missing ${id}`);
 });

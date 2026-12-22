@@ -1,40 +1,37 @@
-import {AI_KEY_MAX,AI_MODELS,clearAISettings,maskKey,readAIChat,readAISettings,streamChat,testConnection,writeAIChat,writeAISettings} from './ai-client.js?v=2.4.1';
-import {ANALYZE_REQUEST,SCIENCE_REFS,SCIENCE_REFERENCES,TRAINING_PRINCIPLES,buildReportForAI,libraryCandidatesPayload,messagesForAI,messagesForDayPlan,messagesForLibraryDay} from './ai-context.js?v=2.4.1';
-import {buildChatBrief,buildDayBrief} from './ai-brief.js?v=2.4.1';
-import {buildDayDetail} from './ai-plan.js?v=2.4.1';
-import {clearDayDraft,dayApplyPayload,parseDayRecommendation,parseLibraryRecommendation,readDayDraft,toggleDayExercise,updateDayExercise,writeDayDraft} from './ai-day.js?v=2.4.1';
-import {buildDayScience,readiness,weeklyVolume} from './training-science.js?v=2.4.1';
-import {dailyExercises,dayKey,exerciseGroupLabel,libraryExercises,todayExercises,usedExerciseGroups} from './data.js?v=2.4.1';
-import {getExerciseLoadType} from './exercise-meta.js?v=2.4.1';
+import {AI_KEY_MAX,AI_MODELS,clearAISettings,maskKey,readAIChat,readAISettings,streamChat,testConnection,writeAIChat,writeAISettings} from './ai-client.js?v=2.5.0';
+import {ANALYZE_REQUEST,SCIENCE_REFS,SCIENCE_REFERENCES,TRAINING_PRINCIPLES,buildReportForAI,messagesForAI} from './ai-context.js?v=2.5.0';
+import {buildChatBrief} from './ai-brief.js?v=2.5.0';
+import {clearDayDraft,dayApplyPayload,readDayDraft,takeLegacyDayDraft,toggleDayExercise,updateDayExercise,writeDayDraft} from './ai-day.js?v=2.5.0';
+import {buildLocalDayDraft} from './day-plan-engine.js?v=2.5.0';
+import {isExcluded,readBaseline,setBaselineExclusion,writeBaseline} from './ai-baseline.js?v=2.5.0';
+import {buildDayScience,readiness} from './training-science.js?v=2.5.0';
+import {dailyExercises,exerciseGroupLabel,libraryExercises,todayExercises,usedExerciseGroups} from './data.js?v=2.5.0';
 
 // The AI tab is read-only: it never writes training, health, metadata or plans.
 // The report is generated locally and only leaves the device after an explicit send.
 export function createAIUI({storage,training,trainingError=()=>null,reportInputs,profile=()=>null,esc,showDialog,confirmAction,toast,render,query,navigator,applyDay=()=>false,planByID=()=>null,openDayPlan=()=>{}}){
- let chat=readAIChat(storage),streaming=null,errorText='',lastRun=null,testing=false,dayRun=null,dayError='',dayMode='',dayGroup='',dayCount=4;
+ let chat=readAIChat(storage),streaming=null,errorText='',lastRun=null,testing=false,dayError='',dayMode='',dayGroup='',dayCount=4,dayNotice='';
 
  const online=()=>navigator.onLine!==false;
  const settings=()=>readAISettings(storage);
 
- function buildContext(mode='chat'){
+ function context(){
   try{
    const inputs=reportInputs();
    if(inputs?.error)throw Error(inputs.error);
    const loadError=trainingError();
    if(loadError)throw Error(loadError);
    const data=training(),report=buildReportForAI(data,inputs.health,{metadata:inputs.metadata,profile:profile()});
-   return mode==='day'?buildDayBrief(report):buildChatBrief(report,{training:data});
+   return buildChatBrief(report,{training:data});
   }catch(error){return {error:'无法生成本机报告：'+error.message};}
  }
- function context(){return buildContext('chat');}
- function dayContext(){return buildContext('day');}
-
  function page(){
   const current=settings(),info=current?context():null,offline=!online();
   const model=current?.model??AI_MODELS[0].id;
   const disabled=offline||!!streaming||testing||!!info?.error;
   const count=chat.filter(item=>item.role==='user').length;
   return `<p class="eyebrow">本机报告 · 只读分析</p><h1>AI 助手</h1>
-   <p class="muted">用你自己的阿里云百炼 API Key，让千问解读训练报告并回答问题。今日推荐请到「训练 → 今日训练」生成；AI 不会自动改固定计划。</p>
+   <p class="muted">用你自己的阿里云百炼 API Key，让千问解读训练报告并回答问题。今日推荐已改为本地规则生成，不需要 AI Key；AI 不会自动改固定计划。</p>
    ${offline?'<aside class="warning"><b>AI 需要联网</b><p>离线时训练记录、历史和报告仍然可用；联网后再生成或提问。</p></aside>':''}
    ${connectCard(current,model)}
    ${current?toolbarCard(info,disabled):''}
@@ -138,15 +135,14 @@ export function createAIUI({storage,training,trainingError=()=>null,reportInputs
   });
  }
 
- function ensureConsent(current,next,{label='',preview='',scope='chat',info:provided=null}={}){
-  const granted=scope==='day'?current.dayConsentAt:current.consentAt;
-  if(granted)return next();
+ function ensureConsent(current,next,{label='',preview='',info:provided=null}={}){
+  if(current.consentAt)return next();
   const info=provided??context();
   if(info.error){errorText=info.error;render();return;}
   const shown=(typeof info?.text==='string'?info.text:'')+(preview?`\n\n---\n${preview}`:'');
-  showDialog(scope==='day'?'启用 AI 今日推荐':'启用 AI 分析',`<p>发送时，这台设备会把下面这份${scope==='day'?'今日推荐数据':'训练简报'}${label?`和${esc(label)}`:''}发送到阿里云百炼（模型 ${esc(current.model)}）。训练和健康原始记录仍在本机，不会自动上传其他内容。</p><p class="footnote">每次生成或提问都会重新发送这些上下文。可以先看内容再决定。</p><textarea id="ai-consent-preview" readonly rows="8" aria-label="将发送的内容">${esc(shown)}</textarea><label class="check-label"><input type="checkbox" name="consent">我已了解并同意发送上述内容</label><button type="button" class="outline wide" data-modal="cancel">取消</button>`,fd=>{
+  showDialog('启用 AI 分析',`<p>发送时，这台设备会把下面这份训练简报${label?`和${esc(label)}`:''}发送到阿里云百炼（模型 ${esc(current.model)}）。训练和健康原始记录仍在本机，不会自动上传其他内容。</p><p class="footnote">每次提问都会重新发送这些上下文。可以先看内容再决定。</p><textarea id="ai-consent-preview" readonly rows="8" aria-label="将发送的内容">${esc(shown)}</textarea><label class="check-label"><input type="checkbox" name="consent">我已了解并同意发送上述内容</label><button type="button" class="outline wide" data-modal="cancel">取消</button>`,fd=>{
    if(!fd.has('consent')){toast('请先勾选同意');return;}
-   try{writeAISettings(storage,{...current,[scope==='day'?'dayConsentAt':'consentAt']:new Date().toISOString()});}
+   try{writeAISettings(storage,{...current,consentAt:new Date().toISOString()});}
    catch(error){toast('无法保存：'+error.message);return;}
    query('#modal').close();
    next();
@@ -225,11 +221,6 @@ export function createAIUI({storage,training,trainingError=()=>null,reportInputs
   try{const inputs=reportInputs();return buildDayScience(training(),{exercises:candidates},{health:inputs?.health??null,metadata:inputs?.metadata??null});}
   catch{return null;}
  }
- function libraryRules(science,group){
-  if(!science)return null;
-  const info=science.groups?.[group];
-  return {group,weeklySets:info?.weeklySets??0,min:info?.min??null,max:info?.max??null,readiness:{status:science.readiness.status,reasons:science.readiness.reasons},notes:science.notes};
- }
  function groupVolumeTextForGroup(science,group){
   const info=science?.groups?.[group];
   return info?`${group} ${info.weeklySets}/${info.max} 组`:'该主类本周还没有记录';
@@ -237,16 +228,34 @@ export function createAIUI({storage,training,trainingError=()=>null,reportInputs
  function readinessLabel(readiness){
   return {low:'偏低',watch:'一般',normal:'正常',unknown:'数据不足'}[readiness?.status]??'数据不足';
  }
- function rulesFor(science){
-  return science?{volume:science.groups,readiness:{status:science.readiness.status,reasons:science.readiness.reasons},ungroupedSets:science.volume.ungroupedSets,notes:science.notes}:null;
+ function currentReadiness(now=Date.now()){
+  try{const inputs=reportInputs();return readiness(inputs?.health??null,{now}).status;}
+  catch{return 'unknown';}
  }
- function evidenceForAI(science){
-  const result={};
-  for(const [id,item] of Object.entries(science?.evidence??{}))result[id]={recent:(item.recent??[]).slice(0,5),suggest:item.suggest};
-  return result;
+ function buildDraft(plan,{mode=dayMode||'plan',group=dayGroup,count=dayCount,now=Date.now()}={}){
+  const data=training(),baseline=readBaseline(storage),readinessStatus=currentReadiness(now);
+  if(mode==='library')return buildLocalDayDraft(data,plan,{mode:'library',group,count,candidates:libraryFor(group),now,baseline,readinessStatus});
+  const selected=todayExercises(data,plan,now);
+  if(!selected.length)throw Error('今天还没有动作：先勾选当日动作或从动作库添加');
+  return buildLocalDayDraft(data,plan,{mode:'plan',selected,now,baseline,readinessStatus});
+ }
+ function generateLocalDraft(plan,options={}){
+  const draft=buildDraft(plan,options);
+  writeDayDraft(storage,draft);
+  return draft;
  }
  function dayCard(plan){
-  const current=settings(),draft=readDayDraft(storage,plan,{training:training()}),running=dayRun?.planID===plan.id;
+  const now=Date.now();
+  const legacy=takeLegacyDayDraft(storage,plan,{now});
+  if(legacy){
+   try{
+    dayMode=legacy.mode==='library'&&legacy.group?'library':'plan';
+    if(dayMode==='library'){dayGroup=legacy.group;dayCount=Number(legacy.count)||dayCount;}
+    generateLocalDraft(plan,{mode:dayMode,group:dayGroup,count:dayCount,now});
+    dayNotice='旧版草稿已失效，已重新生成';dayError='';
+   }catch(error){dayError=error.message||'无法重新生成今日推荐';}
+  }
+  const draft=readDayDraft(storage,plan,{training:training(),now});
   const groups=libraryGroups(),
    optionalCount=(plan?.exercises??[]).filter(exercise=>exercise.optional).length,
    mode=draft?(draft.mode==='library'?'library':'plan'):(dayMode||'plan'),
@@ -260,41 +269,36 @@ export function createAIUI({storage,training,trainingError=()=>null,reportInputs
   const planScience=scienceFor(plan),libScience=mode==='library'?libraryScience(candidates):null;
   const science=mode==='library'?libScience:planScience;
   let body='';
-  if(!current){
-   body=`<p class="footnote">在「AI」保存百炼 Key 后，可让 AI 从动作库选今天动作并给出组次重量。</p><button class="outline wide" data-action="nav" data-view="ai">去设置 AI</button>`;
-  }else if(running){
-   body=`<p class="muted">${dayRun.mode==='library'?'AI 正在从动作库生成推荐…':'AI 正在生成今日推荐…'}</p><button class="outline wide" data-action="ai-day-stop" data-plan="${esc(plan.id)}">停止生成</button>`;
+  if(dayError)body+=`<aside class="warning">${esc(dayError)}</aside>`;
+  if(dayNotice)body+=`<aside class="warning">${esc(dayNotice)}</aside>`;
+  if(draft){
+   body+=`<p class="muted">${esc(draft.summary)}</p>${draft.planWhy?`<p class="footnote">${esc(draft.planWhy)}</p>`:''}${Array.isArray(draft.notes)&&draft.notes.length?`<aside class="warning">${draft.notes.map(esc).join('<br>')}</aside>`:''}`;
+   if(Array.isArray(draft.exclusions)&&draft.exclusions.length)body+=`<div class="ai-day-excluded"><p class="footnote">已排除出能力估算（仍算练过）：</p>${draft.exclusions.map(item=>`<p class="footnote">${esc(item.date)} ${esc(item.exerciseName)}：${esc(item.sets)} <button class="text-button" data-action="ai-baseline-toggle" data-exercise="${esc(item.exerciseId)}" data-session="${esc(item.sessionId)}" data-plan="${esc(plan.id)}">撤销</button></p>`).join('')}</div>`;
+   body+=`<div class="ai-day-list">${draft.exercises.map(row=>dayRow(plan,row)).join('')}</div>`;
+   body+=`<div class="ai-day-actions"><button class="primary wide" data-action="ai-day-apply" data-plan="${esc(plan.id)}">采用为今日计划</button><button class="outline" data-action="ai-day-regenerate" data-plan="${esc(plan.id)}">重新生成</button><button class="text-button" data-action="ai-day-clear" data-plan="${esc(plan.id)}">清除推荐</button></div>`;
+   const usedRefs=[...new Set(draft.exercises.flatMap(row=>(row.evidence??[]).map(item=>item.ref).filter(Boolean)))];
+   body+=`<p class="footnote">${draft.appliedAt?'已应用到今天；修改后需再次采用。':(draft.mode==='library'?'采用后今天按推荐保留或跳过固定动作，固定计划本身不变。':'采用只改今天的选择和组次/重量，不改固定计划。')} 数字由本地规则生成，不联网、不调用模型。</p>`;
+   if(usedRefs.length)body+=`<details class="ai-settings"><summary>参考文献</summary><ul>${usedRefs.map(id=>`<li>${esc(id)}：${esc(SCIENCE_REFS[id]?.cite??'')}</li>`).join('')}</ul></details>`;
   }else{
    const modeSwitch=`<div class="ai-day-modes"><button class="${mode==='plan'?'selected':''}" data-action="ai-day-mode" data-mode="plan">按计划</button><button class="${mode==='library'?'selected':''}" data-action="ai-day-mode" data-mode="library">按动作库</button></div>`;
-   if(dayError)body+=`<aside class="warning">${esc(dayError)}</aside>`;
-   if(draft){
-    body+=`<p class="muted">${esc(draft.summary)}</p>${draft.planWhy?`<p class="footnote">${esc(draft.planWhy)}</p>`:''}${Array.isArray(draft.notes)&&draft.notes.length?`<aside class="warning">${draft.notes.map(esc).join('<br>')}</aside>`:''}<div class="ai-day-list">${draft.exercises.map(row=>dayRow(plan,row)).join('')}</div>`;
-    body+=`<div class="ai-day-actions"><button class="primary wide" data-action="ai-day-apply" data-plan="${esc(plan.id)}">采用为今日计划</button><button class="outline" data-action="ai-day-regenerate" data-plan="${esc(plan.id)}">重新生成</button><button class="text-button" data-action="ai-day-clear" data-plan="${esc(plan.id)}">清除推荐</button></div>`;
-    const usedRefs=[...new Set(draft.exercises.flatMap(row=>(row.evidence??[]).map(item=>item.ref).filter(Boolean)))];
-    body+=`<p class="footnote">${draft.appliedAt?'已应用到今天；修改后需再次采用。':(draft.mode==='library'?'采用后今天按推荐保留或跳过固定动作，固定计划本身不变。':'采用只改今天的选择和组次/重量，不改固定计划。')}${draft.ignored?` 已忽略 ${draft.ignored} 个不在${draft.mode==='library'?'候选':'计划'}中的动作。`:''}</p>`;
-    if(usedRefs.length)body+=`<details class="ai-settings"><summary>参考文献</summary><ul>${usedRefs.map(id=>`<li>${esc(id)}：${esc(SCIENCE_REFS[id]?.cite??'')}</li>`).join('')}</ul></details>`;
+   body+=modeSwitch;
+   if(mode==='plan'){
+    body+=`<p class="footnote">本地规则会按完整历史和停练情况生成逐组建议；相同输入结果一致，不需要联网或 API Key。生成后可逐项调整，再采用到今天。</p><button class="primary wide" data-action="ai-day-generate" data-plan="${esc(plan.id)}" data-mode="plan">生成今日推荐</button>`;
+    if(!optionalCount&&!todayPicks.length)body+=`<p class="footnote">这个计划没有「当日选」动作：只会安排固定动作。想增加动作，可以先用「＋ 从动作库添加当日动作」或改用「按动作库」。</p>`;
+   }else if(!groups.length){
+    body+=`<p class="footnote">动作库还没有设置主类的动作。先去「动作库」给动作设置主类。</p>`;
    }else{
-    body+=modeSwitch;
-    if(mode==='plan'){
-     const goal=settings()?.goal??'hypertrophy';
-     body+=`<p class="footnote">训练目标</p><div class="ai-day-groups">${[['hypertrophy','增肌'],['strength','力量'],['mixed','兼顾']].map(([value,label])=>`<button class="${goal===value?'selected':''}" data-action="ai-day-goal" data-goal="${value}">${label}</button>`).join('')}</div>`;
-     body+=`<p class="footnote">AI 会从本计划的固定、当日选和今天已选动作中挑选，给出组数、次数和重量；生成后可逐项调整，再采用到今天。</p><button class="primary wide" data-action="ai-day-generate" data-plan="${esc(plan.id)}" data-mode="plan" ${!online()?'disabled':''}>AI 生成今日推荐</button>`;
-     if(!optionalCount&&!todayPicks.length)body+=`<p class="footnote">这个计划没有「当日选」动作：AI 只能调整固定动作的组次/重量。想让它有更多选择，可以先用「＋ 从动作库添加当日动作」或改用「按动作库」。</p>`;
-    }else if(!groups.length){
-     body+=`<p class="footnote">动作库还没有设置主类的动作。先去「动作库」给动作设置主类。</p>`;
-    }else{
-     body+=`<p class="footnote">从动作库按主类挑动作；采用后今天会按推荐保留或跳过固定动作，固定计划本身不变。</p>`;
-     body+=`<div class="ai-day-groups">${groups.map(group=>`<button class="${group===selectedGroup?'selected':''}" data-action="ai-day-group" data-group="${esc(group)}">${esc(group)}</button>`).join('')}</div>`;
-     const planGroup=exerciseGroupLabel(plan?.exercises?.[0]);
-     if(planGroup&&selectedGroup&&planGroup!==selectedGroup)body+=`<p class="footnote">当前计划是「${esc(plan.name)}」，本次推荐主类为「${esc(selectedGroup)}」；开始训练后历史仍记在当前计划名下。</p>`;
-     body+=`<p class="footnote">动作数量</p><div class="ai-day-groups">${[2,3,4,5,6].map(count=>`<button class="${count===dayCount?'selected':''}" data-action="ai-day-count" data-count="${count}">${count} 个</button>`).join('')}</div>`;
-     body+=`<button class="primary wide" data-action="ai-day-generate" data-plan="${esc(plan.id)}" data-mode="library" data-group="${esc(selectedGroup)}" data-count="${dayCount}" ${!online()||!candidates.length?'disabled':''}>AI 从动作库推荐</button>`;
-    }
+    body+=`<p class="footnote">按主类从动作库挑选间隔最久的动作，用本地规则给组次重量；采用后今天按推荐保留或跳过固定动作，固定计划本身不变。</p>`;
+    body+=`<div class="ai-day-groups">${groups.map(group=>`<button class="${group===selectedGroup?'selected':''}" data-action="ai-day-group" data-group="${esc(group)}">${esc(group)}</button>`).join('')}</div>`;
+    const planGroup=exerciseGroupLabel(plan?.exercises?.[0]);
+    if(planGroup&&selectedGroup&&planGroup!==selectedGroup)body+=`<p class="footnote">当前计划是「${esc(plan.name)}」，本次推荐主类为「${esc(selectedGroup)}」；开始训练后历史仍记在当前计划名下。</p>`;
+    body+=`<p class="footnote">动作数量</p><div class="ai-day-groups">${[2,3,4,5,6].map(count=>`<button class="${count===dayCount?'selected':''}" data-action="ai-day-count" data-count="${count}">${count} 个</button>`).join('')}</div>`;
+    body+=`<button class="primary wide" data-action="ai-day-generate" data-plan="${esc(plan.id)}" data-mode="library" data-group="${esc(selectedGroup)}" data-count="${dayCount}" ${!candidates.length?'disabled':''}>按动作库生成推荐</button>`;
    }
   }
   const scienceBlock=`<p class="footnote">近 7 天：${esc(mode==='library'?groupVolumeTextForGroup(libScience,selectedGroup):groupVolumeText(planScience))} · 恢复：${esc(readinessLabel(science?.readiness))}</p>${science?.readiness?.status==='low'?`<aside class="warning">${esc(science.readiness.reasons.join('；'))}${mode==='library'?'；今天不加重。':'；今天不加重，可选动作减 1 组。'}</aside>`:''}<details class="ai-settings"><summary>推荐依据（训练科学）</summary><ul>${TRAINING_PRINCIPLES.map(item=>`<li>${esc(item.text)} <span class="muted">（${esc(item.source)}）</span></li>`).join('')}</ul><p class="footnote">参考：${SCIENCE_REFERENCES.map(esc).join('；')}。这些是通用训练原则，不构成医疗或康复建议。</p></details>`;
   const countLabel=draft?(draft.mode==='library'?`动作库 · ${draft.group||''}`:(todayPicks.length?`今日已选 ${todayPicks.length}`:(optionalCount?`${optionalCount} 个当日选`:'仅固定'))):(mode==='library'?`${selectedGroup||'未选主类'} · 库动作`:(todayPicks.length?`今日已选 ${todayPicks.length}`:(optionalCount?`${optionalCount} 个当日选`:'仅固定')));
-  return `<section class="ai-day-card"><div class="row section-heading"><h2>AI 今日推荐</h2><span class="count">${countLabel}</span></div>${scienceBlock}${body}</section>`;
+  return `<section class="ai-day-card"><div class="row section-heading"><h2>今日推荐</h2><span class="count">${countLabel}</span></div>${scienceBlock}${body}</section>`;
  }
 
  function dayRow(plan,row){
@@ -305,146 +309,26 @@ export function createAIUI({storage,training,trainingError=()=>null,reportInputs
  }
 
  function dayGenerate(plan,button={}){
-  if(dayRun)return;
   if(!plan){toast('找不到这个计划，请返回训练首页重试');return;}
-  const current=settings();
-  if(!current){toast('请先在 AI 页保存 API Key');return;}
-  if(!online()){toast('AI 需要联网');return;}
-  const draft=readDayDraft(storage,plan,{training:training()});
+  const now=Date.now();
+  let mode=dayMode||'plan',group=dayGroup,count=dayCount;
   if(button?.dataset?.mode==='library'||button?.dataset?.mode==='plan'){
-   dayMode=button.dataset.mode;
-   if(dayMode==='library'){dayGroup=button.dataset.group||dayGroup;dayCount=Number(button.dataset.count)||dayCount;}
-  }else if(draft?.mode==='library'){
-   dayMode='library';dayGroup=draft.group||dayGroup;dayCount=draft.count||dayCount;
-  }else if(draft)dayMode='plan';
-  if(dayMode==='library'){dayGenerateLibrary(plan,current);return;}
-  let selected=[];
-  try{selected=todayExercises(training(),plan);}
-  catch(error){dayError=error.message||'无法读取今天动作';render();return;}
-  if(!selected.length){toast('今天还没有动作：先勾选当日动作或从动作库添加');return;}
-  const detail=buildDayDetail(training(),selected,{now:Date.now()}),data=dayDataFor(selected,detail);
-  ensureConsent(current,()=>startDay(plan,current,data,detail,selected),{label:'今日已选动作的最近 5 次逐组记录、身体档案、本周组数与恢复状态',preview:`<data>\n${JSON.stringify(data)}\n</data>`,scope:'day',info:{text:''}});
- }
-
- function statsForRecent(row,externalLoad){
-  const work=(row.sets??[]).filter(set=>set.type==='working'||set.type==='failure'),
-   weights=work.map(set=>set.weight),reps=work.map(set=>set.reps),
-   e1rmRows=externalLoad?work.filter(set=>set.reps<=12).map(set=>({...set,e1rm:set.weight*(1+set.reps/30)})):[],
-   e1rms=e1rmRows.map(set=>set.e1rm),
-   rpes=work.map(set=>set.rpe).filter(value=>Number.isFinite(value)),
-   round=(value,digits=1)=>Math.round(value*10**digits)/10**digits,
-   setRecord=set=>set?{weight:set.weight,reps:set.reps,...(Number.isFinite(set.rpe)?{rpe:set.rpe}:{})}:null,
-   topSet=work.reduce((best,set)=>!best||set.weight>best.weight||(set.weight===best.weight&&set.reps>best.reps)?set:best,null),
-   maxRepsSet=work.reduce((best,set)=>!best||set.reps>best.reps||(set.reps===best.reps&&set.weight>best.weight)?set:best,null),
-   bestE1rmSet=e1rmRows.reduce((best,set)=>!best||set.e1rm>best.e1rm?set:best,null);
-  return {
-   date:row.date??null,
-   topSet:setRecord(topSet),
-   bestE1rmSet:bestE1rmSet?{...setRecord(bestE1rmSet),e1rm:round(bestE1rmSet.e1rm)}:null,
-   maxRepsSet:setRecord(maxRepsSet),
-   topWeight:weights.length?Math.max(...weights):null,
-   topReps:reps.length?Math.max(...reps):null,
-   e1rm:e1rms.length?round(Math.max(...e1rms)):null,
-   volumeLoad:work.reduce((sum,set)=>sum+set.weight*set.reps,0),
-   avgReps:reps.length?round(reps.reduce((a,b)=>a+b,0)/reps.length):null,
-   avgRpe:rpes.length?round(rpes.reduce((a,b)=>a+b,0)/rpes.length):null
-  };
- }
- function dayDataFor(selected,detail){
-  const now=Date.now(),data=training(),inputs=reportInputs(),volume=weeklyVolume(data,{now}),groups={},profileData=profile()??{},history=data.history??[];
-  const first=history.reduce((min,session)=>Number.isFinite(session.started)?Math.min(min,session.started):min,Infinity);
-  for(const e of selected){const group=exerciseGroupLabel(e);if(!group)continue;groups[group]??={setsLast7d:0,sessionsLast7d:0,hoursSinceLast:null,selectedToday:0};groups[group].selectedToday++;}
-  for(const [group,entry] of Object.entries(groups)){const info=volume.groups[group];entry.setsLast7d=info?.sets??0;entry.sessionsLast7d=info?.sessions??0;entry.hoursSinceLast=info?.lastTrainedAt?Math.round((now-info.lastTrainedAt)/3600000):null;}
-  return {
-   date:dayKey(now),
-   profile:{bodyWeightKg:profileData.current?.weightKg??null},
-   preferences:{goal:settings()?.goal??'hypertrophy',includeWarmup:false},
-   history:{totalSessions:history.length,firstSessionDate:Number.isFinite(first)?new Date(first).toISOString().slice(0,10):null,sessionsLast28d:history.filter(session=>session.ended!=null&&Number.isFinite(session.started)&&session.started>=now-28*86400000).length},
-   weeklyVolume:groups,
-   readiness:readiness(inputs?.health??null,{now}),
-   exercises:selected.map(e=>{
-    const item=detail[e.id]??{recent:[],lastTrainedHoursAgo:null},
-     loadType=getExerciseLoadType(data,e,inputs?.metadata??null);
-    const recentRows=item.recent??[];
-    item.loadMode=loadType==='unknown'&&recentRows.some(row=>row.loadMode==='external')?'external':loadType;
-    const stats=recentRows.map(row=>statsForRecent(row,item.loadMode==='external'&&(row.loadMode==='external'||row.loadMode==='legacy'||row.loadMode==null))),
-     bestE1rmSet=stats.map(row=>row.bestE1rmSet&&({...row.bestE1rmSet,date:row.date})).filter(Boolean).sort((a,b)=>b.e1rm-a.e1rm)[0]??null,
-     highEffortSets=item.loadMode==='external'?recentRows.slice(0,3).flatMap((row,index)=>(row.sets??[]).filter(set=>(set.type==='working'||set.type==='failure')&&Number.isFinite(set.rpe)&&set.rpe>=9.5&&!recentRows.slice(0,index).some(newer=>(newer.sets??[]).some(later=>(later.type==='working'||later.type==='failure')&&later.weight>=set.weight&&later.reps>=set.reps))).map(set=>({date:row.date,weight:set.weight,reps:set.reps,rpe:set.rpe}))):[];
-    return {
-     id:e.id,name:e.name,group:exerciseGroupLabel(e),unit:e.unit,
-     loadMode:item.loadMode==='bodyweight'?'bodyweight_plus_extra':(item.loadMode==='unknown'?'external':item.loadMode),
-     step:e.step,defaultWeight:e.weight,repRange:[Math.min(...e.reps),Math.max(...e.reps)],
-     defaultTarget:e.target,defaultRest:e.rest,
-     lastTrainedHoursAgo:item.lastTrainedHoursAgo,recent:item.recent,
-     stats,latestTopSet:stats[0]?.topSet??null,bestE1rmSet,bestE1rm:bestE1rmSet?.e1rm??null,highEffortSets
-    };
-   })
-  };
- }
-
- function dayGenerateLibrary(plan,current){
-  const groups=libraryGroups();
-  if(!dayGroup||!groups.includes(dayGroup))dayGroup=groups[0]??'';
-  const candidates=libraryFor(dayGroup);
-  if(!candidates.length){toast('这个主类还没有动作');return;}
-  const info=dayContext();
-  if(info.error){dayError=info.error;render();return;}
-  const science=libraryScience(candidates);
-  if(!science){dayError='无法读取最近表现';render();return;}
-  const rules=libraryRules(science,dayGroup),preview=`<candidates>\n${JSON.stringify({plan:plan.name,group:dayGroup,count:dayCount,exercises:libraryCandidatesPayload(candidates)})}\n</candidates>\n\n<evidence>\n${JSON.stringify(evidenceForAI(science))}\n</evidence>\n\n<rules>\n${JSON.stringify(rules)}\n</rules>`;
-  ensureConsent(current,()=>startLibrary(plan,current,info,science,dayGroup,candidates,dayCount),{label:'动作库候选动作、最近表现、周容量与恢复规则',preview,scope:'day',info});
- }
-
- async function startDay(plan,current,data,detail,selected){
-  if(dayRun)return;
-  dayError='';
-  const controller=new AbortController();
-  dayRun={planID:plan.id,controller};
-  render();
-  try{
-   const result=await streamChat({apiKey:current.apiKey,model:current.model,messages:messagesForDayPlan({data}),signal:controller.signal,maxTokens:4096,timeoutMs:120000});
-   const draft=parseDayRecommendation(result.text,plan,{detail,selected,now:Date.now()});
-   const isMissing=row=>row.trend==='insufficient'&&String(row.why??'').startsWith('AI 未返回');
-   const missing=draft.exercises.filter(isMissing);
-   if(missing.length){
-    const missingExercises=missing.map(row=>selected.find(exercise=>exercise.id===row.id)).filter(Boolean);
-    if(missingExercises.length){
-     try{
-      const retry=await streamChat({apiKey:current.apiKey,model:current.model,messages:messagesForDayPlan({data:dayDataFor(missingExercises,detail)}),signal:controller.signal,maxTokens:4096,timeoutMs:120000});
-      const retryDraft=parseDayRecommendation(retry.text,plan,{detail,selected:missingExercises,now:Date.now()});
-      const byID=new Map(retryDraft.exercises.filter(row=>!isMissing(row)).map(row=>[row.id,row]));
-      if(byID.size)draft.exercises=draft.exercises.map(row=>byID.get(row.id)??row);
-     }catch{}
-    }
+   mode=button.dataset.mode;dayMode=mode;
+   if(mode==='library'){group=button.dataset.group||dayGroup;dayGroup=group;count=Number(button.dataset.count)||dayCount;dayCount=count;}
+  }else{
+   const existing=readDayDraft(storage,plan,{training:training(),now});
+   if(existing){
+    mode=existing.mode==='library'?'library':'plan';dayMode=mode;
+    if(mode==='library'){group=existing.group??dayGroup;dayGroup=group;count=existing.count??dayCount;dayCount=count;}
    }
-   const stillMissing=draft.exercises.filter(isMissing).length;
-   if(stillMissing)draft.notes=[...(draft.notes??[]),`${stillMissing} 个动作 AI 仍未返回，已用默认值`].slice(0,4);
-   writeDayDraft(storage,draft);
-   toast('今日推荐已生成，可调整后采用');
-  }catch(error){
-   if(controller.signal.aborted)toast('已停止生成');
-   else dayError=error.message||'AI 生成失败';
-  }finally{dayRun=null;render();}
- }
-
- async function startLibrary(plan,current,info,science,group,candidates,count){
-  if(dayRun)return;
-  dayError='';
-  const controller=new AbortController();
-  dayRun={planID:plan.id,controller,mode:'library'};
-  render();
+  }
+  dayError='';dayNotice='';
   try{
-   const evidence=evidenceForAI(science),rules=libraryRules(science,group);
-   const result=await streamChat({apiKey:current.apiKey,model:current.model,messages:messagesForLibraryDay({context:info.text,plan,group,candidates,evidence,rules,count}),signal:controller.signal,maxTokens:1200,timeoutMs:120000});
-   const draft=parseLibraryRecommendation(result.text,plan,{group,candidates,evidence,science,count});
-   writeDayDraft(storage,draft);
-   toast('动作库推荐已生成，可调整后采用');
-  }catch(error){
-   if(controller.signal.aborted)toast('已停止生成');
-   else dayError=error.message||'AI 生成失败';
-  }finally{dayRun=null;render();}
+   generateLocalDraft(plan,{mode,group,count,now});
+   toast('今日推荐已生成');
+  }catch(error){dayError=error.message||'生成失败';}
+  render();
  }
-
  function dayApply(plan){
   if(!plan)return;
   const draft=readDayDraft(storage,plan,{training:training()});
@@ -502,7 +386,7 @@ export function createAIUI({storage,training,trainingError=()=>null,reportInputs
 
  function dayClear(){
   try{clearDayDraft(storage);}catch(error){toast('清除失败：'+error.message);return;}
-  dayError='';render();
+  dayError='';dayNotice='';render();
  }
 
  function action(name,button={}){
@@ -524,12 +408,31 @@ export function createAIUI({storage,training,trainingError=()=>null,reportInputs
   else if(name==='ai-day-group'){dayGroup=button.dataset.group||'';dayError='';render();}
   else if(name==='ai-day-count'){dayCount=Number(button.dataset.count)||4;dayError='';render();}
   else if(name==='ai-day-generate')dayGenerate(plan,button);
-  else if(name==='ai-day-stop')dayRun?.controller.abort('user');
   else if(name==='ai-day-apply')dayApply(plan);
   else if(name==='ai-day-regenerate')dayGenerate(plan,button);
   else if(name==='ai-day-clear')dayClear();
   else if(name==='ai-day-toggle')dayToggle(plan,button.dataset.id);
   else if(name==='ai-day-edit')dayEdit(plan,button.dataset.id);
+  else if(name==='ai-baseline-toggle'){
+   const exerciseId=button.dataset.exercise,sessionId=button.dataset.session;
+   if(!exerciseId||!sessionId)return true;
+   const baseline=readBaseline(storage),excluded=!isExcluded(baseline,exerciseId,sessionId);
+   try{writeBaseline(storage,setBaselineExclusion(baseline,exerciseId,sessionId,excluded));}
+   catch(error){toast('保存失败：'+error.message);return true;}
+   const targetPlan=button.dataset.plan?planByID(button.dataset.plan):null;
+   const existing=targetPlan?readDayDraft(storage,targetPlan,{training:training(),now:Date.now()}):null;
+   if(targetPlan&&existing){
+    try{
+     const mode=existing.mode==='library'?'library':'plan';
+     generateLocalDraft(targetPlan,{mode,group:existing.group??dayGroup,count:existing.count??dayCount,now:Date.now()});
+     dayError='';dayNotice='';
+    }catch(error){dayError=error.message||'无法重新生成今日推荐';}
+   }else{
+    try{clearDayDraft(storage);}catch{}
+   }
+   toast(excluded?'已标记排除，今日推荐将重新生成':'已撤销排除，今日推荐将重新生成');
+   render();
+  }
   return true;
  }
 

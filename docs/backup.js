@@ -1,19 +1,25 @@
-import {KEY,TRAINING_V2_KEY,parseBackup,initial} from './data.js?v=2.4.1';
-import {HEALTH_KEY,HealthRepository} from './health.js?v=2.4.1';
-import {EXERCISE_META_KEY,LEGACY_EXERCISE_META_KEY,parseExerciseMetaImport} from './exercise-meta.js?v=2.4.1';
-import {PROFILE_KEY,validateProfile} from './body-profile.js?v=2.4.1';
+import {KEY,TRAINING_V2_KEY,parseBackup,initial} from './data.js?v=2.5.0';
+import {HEALTH_KEY,HealthRepository} from './health.js?v=2.5.0';
+import {EXERCISE_META_KEY,LEGACY_EXERCISE_META_KEY,parseExerciseMetaImport} from './exercise-meta.js?v=2.5.0';
+import {PROFILE_KEY,validateProfile} from './body-profile.js?v=2.5.0';
+import {AI_BASELINE_KEY,parseBaseline} from './ai-baseline.js?v=2.5.0';
 
 export const FULL_BEFORE_KEY='rainlift.full.before-restore.v1',JOURNAL_KEY='rainlift.full.restore-journal.v1';
-const KEYS=[KEY,TRAINING_V2_KEY,HEALTH_KEY,EXERCISE_META_KEY,LEGACY_EXERCISE_META_KEY,PROFILE_KEY];
+const REQUIRED_KEYS=[KEY,TRAINING_V2_KEY,HEALTH_KEY,EXERCISE_META_KEY,LEGACY_EXERCISE_META_KEY,PROFILE_KEY];
+const KEYS=[...REQUIRED_KEYS,AI_BASELINE_KEY];
+const OPTIONAL_KEYS=new Set([AI_BASELINE_KEY]);
+const partValueValid=(parts,key)=>OPTIONAL_KEYS.has(key)?(parts[key]===undefined||parts[key]===null||typeof parts[key]==='string'):(Object.hasOwn(parts,key)&&(parts[key]===null||typeof parts[key]==='string'));
 const snapshot=storage=>Object.fromEntries(KEYS.map(key=>[key,storage.getItem(key)]));
 const adapter=values=>({getItem:key=>values[key]??null,setItem(){throw Error('校验时不允许写入');}});
 function validParts(parts){
- if(!parts||Object.keys(parts).length!==KEYS.length||!KEYS.every(k=>Object.hasOwn(parts,k)&&(parts[k]===null||typeof parts[k]==='string')))throw Error('完整备份缺少分区或分区类型错误。');
+ const keys=parts&&typeof parts==='object'&&!Array.isArray(parts)?Object.keys(parts):[];
+ if(!parts||typeof parts!=='object'||Array.isArray(parts)||keys.some(key=>!KEYS.includes(key))||!KEYS.every(key=>partValueValid(parts,key)))throw Error('完整备份缺少分区或分区类型错误。');
  if(parts[KEY]===null&&parts[TRAINING_V2_KEY]===null)throw Error('完整备份缺少训练分区。');
  parseBackup(parts[TRAINING_V2_KEY]??parts[KEY]);
- if(parts[HEALTH_KEY]!==null){const health=new HealthRepository(adapter(parts));if(!health.writable)throw Error(health.loadError);}
- const metaRaw=parts[EXERCISE_META_KEY]??parts[LEGACY_EXERCISE_META_KEY];if(metaRaw!==null)parseExerciseMetaImport(JSON.stringify({...JSON.parse(metaRaw),exportedAt:'1970-01-01T00:00:00Z'}));
- if(parts[PROFILE_KEY]!==null)validateProfile(JSON.parse(parts[PROFILE_KEY]));
+ if(parts[HEALTH_KEY]!=null){const health=new HealthRepository(adapter(parts));if(!health.writable)throw Error(health.loadError);}
+ const metaRaw=parts[EXERCISE_META_KEY]??parts[LEGACY_EXERCISE_META_KEY];if(metaRaw!=null)parseExerciseMetaImport(JSON.stringify({...JSON.parse(metaRaw),exportedAt:'1970-01-01T00:00:00Z'}));
+ if(parts[PROFILE_KEY]!=null)validateProfile(JSON.parse(parts[PROFILE_KEY]));
+ if(parts[AI_BASELINE_KEY]!=null){try{parseBaseline(parts[AI_BASELINE_KEY]);}catch{throw Error('完整备份中的今日推荐基线格式错误。');}}
  return parts;
 }
 export function exportFull(storage,training,now=Date.now()){
@@ -25,10 +31,10 @@ export function parseFull(raw){
  if(typeof raw!=='string'||new TextEncoder().encode(raw).length>16*1024*1024)throw Error('完整备份必须是 16 MiB 以内的 JSON。');
  const data=JSON.parse(raw);if(data?.format!=='rainlift-full-backup'||data.version!==1||data.minimumAppVersion!=='1.8.2'||!Number.isFinite(Date.parse(data.exportedAt)))throw Error('完整备份格式或版本不受支持。');validParts(data.parts);return data;
 }
-function writeParts(storage,parts){for(const key of KEYS){if(parts[key]===null)storage.removeItem(key);else storage.setItem(key,parts[key]);}}
+function writeParts(storage,parts){for(const key of KEYS){if(parts[key]==null)storage.removeItem(key);else storage.setItem(key,parts[key]);}}
 export function recoverRestore(storage){
  const raw=storage.getItem(JOURNAL_KEY);if(raw===null)return false;
- const journal=JSON.parse(raw);if(journal?.format!=='rainlift-restore-journal'||journal.version!==1||!journal.before||!KEYS.every(k=>Object.hasOwn(journal.before,k)&&(journal.before[k]===null||typeof journal.before[k]==='string')))throw Error('恢复日志损坏，已阻止写入。请保留所有原始分区和恢复前副本。');
+ const journal=JSON.parse(raw);const validBefore=journal?.before&&typeof journal.before==='object'&&!Array.isArray(journal.before)&&Object.keys(journal.before).every(key=>KEYS.includes(key))&&KEYS.every(key=>partValueValid(journal.before,key));if(journal?.format!=='rainlift-restore-journal'||journal.version!==1||!validBefore)throw Error('恢复日志损坏，已阻止写入。请保留所有原始分区和恢复前副本。');
  writeParts(storage,journal.before);storage.removeItem(JOURNAL_KEY);return true;
 }
 export function restoreFull(storage,backup,{expected=null,fallbackTraining=null}={}){

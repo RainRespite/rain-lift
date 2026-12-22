@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {initial,exercise,dayKey} from '../dist/data.js';
-import {AI_DAY_KEY,parseDayRecommendation,readDayDraft,writeDayDraft,clearDayDraft,reconcileDayDraft,dayApplyPayload,toggleDayExercise,updateDayExercise} from '../dist/ai-day.js';
+import {AI_DAY_KEY,readDayDraft,writeDayDraft,clearDayDraft,reconcileDayDraft,dayApplyPayload,toggleDayExercise,updateDayExercise,takeLegacyDayDraft} from '../dist/ai-day.js';
 
 const DAY=864e5;
 const NOW=Date.parse('2026-11-29T12:00:00+08:00');
@@ -16,118 +16,116 @@ function fixture(){
  plan.exercises[2].optional=true;
  return {plan,fixed:plan.exercises[0],second:plan.exercises[1],optional:plan.exercises[2]};
 }
-const json=value=>JSON.stringify(value);
-
-test('strict JSON is parsed into fixed and optional rows in plan order',()=>{
- const {plan,fixed,second,optional}=fixture();
- const text='```json\n'+json({summary:'今天这样练',exercises:[
-  {id:fixed.id,sets:4,reps:[6,7,8],weight:42.5,why:'加一点'},
-  {id:optional.id,sets:2,reps:[10,11,12],weight:10,why:'收尾'},
-  {id:'unknown-id',sets:3,reps:[1,2,3],weight:1}
- ]})+'\n```';
- const result=parseDayRecommendation(text,plan,{now:NOW});
- assert.equal(result.summary,'今天这样练');
- assert.equal(result.ignored,1);
- assert.deepEqual(result.exercises.map(row=>row.id),[fixed.id,second.id,optional.id]);
- assert.equal(result.exercises[0].fixed,true);
- assert.deepEqual(result.exercises[0].reps,[6,7,8]);
- assert.equal(result.exercises[0].weight,42.5);
- assert.equal(result.exercises[1].why,'按计划保留');
- assert.equal(result.exercises[1].sets,second.target);
- assert.equal(result.exercises[2].fixed,false);
- assert.equal(result.exercises[2].include,true);
+const setPlan=(weight,reps,count=3)=>Array.from({length:count},(_,index)=>({index:index+1,type:'working',weight,reps,rest:120,note:'剩 1 次就停'}));
+const rowFor=(exercise,overrides={})=>({
+ id:exercise.id,name:exercise.name,unit:exercise.unit,fixed:!exercise.optional,
+ source:exercise.optional?'plan':'fixed',sets:3,reps:[...exercise.reps],weight:exercise.weight,rest:exercise.rest,
+ setPlan:setPlan(exercise.weight,exercise.reps[1]??exercise.reps[0]),why:'上次打满，升一档',next:'各组全 上限次 就上 一档',
+ evidence:[{ref:'ACSM2009',tag:'文献',claim:'能比目标次数多做 1–2 次时，负荷提高 2–10%'}],guardNotes:[],include:true,...overrides
 });
+function draftFor(plan,exercises,extra={}){
+ return {format:'rainlift-ai-day',version:2,source:'local',planID:plan.id,date:dayKey(NOW),createdAt:NOW,
+  summary:'今日推荐',planWhy:'本地规则',exercises,exclusions:[],...extra};
+}
 
-test('missing fixed actions are filled from the plan and invalid numbers fall back safely',()=>{
- const {plan,fixed,second,optional}=fixture();
- const result=parseDayRecommendation(json({exercises:[
-  {id:fixed.id,sets:0,reps:[8,8,8],weight:-1},
-  {id:optional.id,sets:2,reps:[10,11,12],weight:10}
- ]}),plan,{now:NOW});
- assert.deepEqual(result.exercises.map(row=>row.id),[fixed.id,second.id,optional.id]);
- const first=result.exercises[0];
- assert.equal(first.sets,fixed.target);
- assert.deepEqual(first.reps,fixed.reps);
- assert.equal(first.weight,fixed.weight);
- assert.equal(result.exercises[1].why,'按计划保留');
-});
-
-test('science rules hold weight and trim optional sets after the model answers',()=>{
- const {plan,fixed,optional}=fixture();
- const science={
-  readiness:{status:'low',reasons:['睡眠 5.5 小时'],signals:{}},
-  evidence:{[fixed.id]:{suggest:{baseWeight:20,basis:'最近 20kg×10；保持'}}},
-  groups:{},notes:['恢复信号偏低：不加重，可选动作各减 1 组']
- };
- const draft=parseDayRecommendation(json({summary:'今天这样练',exercises:[
-  {id:fixed.id,sets:4,reps:[8,9,10],weight:40,why:'冲一把'},
-  {id:optional.id,sets:3,reps:[10,11,12],weight:10,why:'补容量'}
- ]}),plan,{now:NOW,science});
- assert.equal(draft.exercises.find(row=>row.id===fixed.id).weight,20);
- assert.equal(draft.exercises.find(row=>row.id===optional.id).sets,2);
- assert.ok(draft.notes.some(note=>/恢复/.test(note)));
-});
-
-test('science evidence clamps wild sets and weight even without the legacy evidence argument',()=>{
- const {plan,fixed}=fixture();
- const science={readiness:{status:'normal',reasons:[],signals:{}},evidence:{[fixed.id]:{suggest:{sets:3,weight:42.5,baseWeight:40,step:2.5,mode:'external'}}},groups:{},notes:[]};
- const draft=parseDayRecommendation(json({exercises:[{id:fixed.id,sets:9,reps:[6,7,8],weight:80,why:'冲一把'}]}),plan,{now:NOW,science});
- assert.equal(draft.exercises[0].sets,3);
- assert.equal(draft.exercises[0].weight,42.5);
-});
-
-test('optional actions omitted by AI stay out of today while all fixed stay in',()=>{
- const {plan,fixed,second}=fixture();
- const result=parseDayRecommendation(json({summary:'只练固定',exercises:[{id:fixed.id,sets:5,reps:[5,5,5],weight:50}]}),plan,{now:NOW});
- assert.deepEqual(result.exercises.map(row=>row.id),[fixed.id,second.id]);
- assert.equal(result.exercises.some(row=>!row.fixed),false);
- const payload=dayApplyPayload(result);
- assert.deepEqual(payload.ids,[]);
- assert.deepEqual(Object.keys(payload.overrides).sort(),[fixed.id,second.id].sort());
-});
-
-test('row toggles and edits stay local to the recommendation',()=>{
- const {plan,fixed,optional}=fixture();
- const result=parseDayRecommendation(json({exercises:[{id:fixed.id},{id:optional.id}]}),plan,{now:NOW});
- assert.throws(()=>toggleDayExercise(result,fixed.id),/固定动作/);
- toggleDayExercise(result,optional.id);
- assert.equal(result.exercises.find(row=>row.id===optional.id).include,false);
- updateDayExercise(result,fixed.id,{sets:6,reps:[4,5,6],weight:55});
- assert.equal(result.exercises[0].sets,6);
- assert.throws(()=>updateDayExercise(result,fixed.id,{sets:0}),/组数/);
- assert.throws(()=>updateDayExercise(result,fixed.id,{reps:[5,5,5]}),/次数/);
- assert.throws(()=>updateDayExercise(result,fixed.id,{weight:-1}),/重量/);
- assert.throws(()=>updateDayExercise(result,'missing',{sets:3}),/找不到/);
-});
-
-test('recommendations persist only for the same plan and day',()=>{
- const {plan}=fixture(),storage=new Memory();
- const draft=parseDayRecommendation(json({summary:'A',exercises:[]}),plan,{now:NOW});
+test('v2 drafts persist only for the same plan and day; legacy v1 drafts are reported and removed',()=>{
+ const {plan,fixed}=fixture(),storage=new Memory();
+ const draft=draftFor(plan,[rowFor(fixed)]);
  writeDayDraft(storage,draft);
- assert.equal(JSON.parse(storage.getItem(AI_DAY_KEY)).summary,'A');
- assert.equal(readDayDraft(storage,plan,{now:NOW}).summary,'A');
+ assert.equal(JSON.parse(storage.getItem(AI_DAY_KEY)).version,2);
+ assert.equal(readDayDraft(storage,plan,{now:NOW}).summary,'今日推荐');
  assert.equal(readDayDraft(storage,plan,{now:NOW+DAY}),null);
  assert.equal(readDayDraft(storage,{...plan,id:'other'},{now:NOW}),null);
- clearDayDraft(storage);
+ assert.equal(takeLegacyDayDraft(storage,plan,{now:NOW}),null,'a v2 draft is not legacy');
+
+ const legacy={format:'rainlift-ai-day',version:1,planID:plan.id,date:dayKey(NOW),createdAt:NOW,summary:'旧AI',exercises:[{id:fixed.id,sets:5}]};
+ storage.setItem(AI_DAY_KEY,JSON.stringify(legacy));
  assert.equal(readDayDraft(storage,plan,{now:NOW}),null);
+ assert.deepEqual(takeLegacyDayDraft(storage,plan,{now:NOW}),{mode:'plan',group:undefined,count:undefined});
+ assert.equal(storage.getItem(AI_DAY_KEY),null);
+ storage.setItem(AI_DAY_KEY,JSON.stringify({...legacy,mode:'library',group:'胸',count:4}));
+ assert.deepEqual(takeLegacyDayDraft(storage,plan,{now:NOW}),{mode:'library',group:'胸',count:4});
+ assert.equal(storage.getItem(AI_DAY_KEY),null);
+ storage.setItem(AI_DAY_KEY,'not-json');
+ assert.equal(takeLegacyDayDraft(storage,plan,{now:NOW}),null);
+ assert.equal(storage.getItem(AI_DAY_KEY),null);
+ clearDayDraft(storage);
+ assert.equal(storage.getItem(AI_DAY_KEY),null);
 });
 
-test('a stale draft is reconciled with the current plan instead of applying unknown ids',()=>{
- const {plan,fixed,optional}=fixture();
- const draft=parseDayRecommendation(json({exercises:[{id:fixed.id},{id:optional.id}]}),plan,{now:NOW});
- plan.exercises=plan.exercises.filter(item=>item.id!==optional.id);
- const added=exercise('新固定动作',30);
- plan.exercises.push(added);
+test('reconcile keeps local fields, drops unknown ids and fills missing fixed rows',()=>{
+ const {plan,fixed,second,optional}=fixture();
+ const extra=exercise('新固定动作',30);
+ plan.exercises.push(extra);
+ const draft=draftFor(plan,[rowFor(fixed),rowFor(optional,{fixed:false,include:false})]);
+ draft.exercises.push({...rowFor(fixed),id:'unknown-id'});
  const reconciled=reconcileDayDraft(draft,plan,{now:NOW});
- assert.deepEqual(reconciled.exercises.map(row=>row.id),[fixed.id,plan.exercises[1].id,added.id]);
- assert.equal(reconciled.exercises.at(-1).why,'按计划保留');
- assert.equal(reconciled.exercises.some(row=>row.id===optional.id),false);
+ assert.deepEqual(reconciled.exercises.map(row=>row.id),[fixed.id,second.id,extra.id,optional.id]);
+ const first=reconciled.exercises.find(row=>row.id===fixed.id);
+ assert.equal(first.setPlan.length,3);
+ assert.equal(first.setPlan[0].note,'剩 1 次就停');
+ assert.equal(first.next,'各组全 上限次 就上 一档');
+ assert.equal(first.evidence[0].ref,'ACSM2009');
+ assert.equal(reconciled.exercises.find(row=>row.id===optional.id).include,false);
+ assert.equal(reconciled.exercises.find(row=>row.id===second.id).why,'按计划保留');
 });
 
-test('empty plans and non-JSON answers are explicit errors',()=>{
- const {plan}=fixture();
- assert.throws(()=>parseDayRecommendation(json({exercises:[]}),{...plan,exercises:[]},{now:NOW}),/还没有动作/);
- assert.throws(()=>parseDayRecommendation('今天建议练胸',plan,{now:NOW}),/JSON/);
- assert.throws(()=>parseDayRecommendation('{"exercises": [}',plan,{now:NOW}),/无法解析/);
- assert.equal(dayKey(NOW),'2026-11-29');
+test('row toggles, per-set edits and day payload stay local to the recommendation',()=>{
+ const {plan,fixed,optional}=fixture();
+ const draft=draftFor(plan,[rowFor(fixed),rowFor(optional,{fixed:false})]);
+ assert.throws(()=>toggleDayExercise(draft,fixed.id),/固定动作/);
+ toggleDayExercise(draft,optional.id);
+ assert.equal(draft.exercises.find(row=>row.id===optional.id).include,false);
+ toggleDayExercise(draft,optional.id);
+ updateDayExercise(draft,optional.id,{setPlan:setPlan(25,8,2)});
+ assert.equal(draft.exercises[1].sets,2);
+ assert.equal(draft.exercises[1].weight,25);
+ assert.throws(()=>updateDayExercise(draft,fixed.id,{sets:0}),/组数/);
+ assert.throws(()=>updateDayExercise(draft,fixed.id,{reps:[5,5,5]}),/次数/);
+ assert.throws(()=>updateDayExercise(draft,fixed.id,{weight:-1}),/重量/);
+ assert.throws(()=>updateDayExercise(draft,'missing',{sets:3}),/找不到/);
+ updateDayExercise(draft,optional.id,{sets:2,reps:[10,11,12],weight:12.5});
+ const payload=dayApplyPayload(draft);
+ assert.ok(payload.ids.includes(optional.id));
+ assert.equal(payload.overrides[fixed.id].setPlan.length,3);
+ assert.equal(payload.overrides[optional.id].target,2);
+});
+
+test('reconcile picks up today\'s newly selected library actions on an existing plan draft',()=>{
+ const d=initial(),plan=d.plans[0];
+ plan.exercises[2].optional=true;
+ const [a,b]=plan.exercises;
+ const fly=exercise('哑铃飞鸟',10,[12,15,20]);
+ d.library=[fly];
+ const draft=draftFor(plan,[rowFor(a),rowFor(b)]);
+ plan.daily={date:dayKey(NOW),ids:[fly.id]};
+ const reconciled=reconcileDayDraft(draft,plan,{training:d,now:NOW});
+ assert.deepEqual(reconciled.exercises.map(row=>row.id),[a.id,b.id,fly.id]);
+ assert.equal(reconciled.exercises.at(-1).source,'library');
+ assert.equal(reconciled.exercises.at(-1).why,'今日已选');
+});
+
+test('library v2 drafts reconcile chosen candidates and skip unselected fixed actions',()=>{
+ const d=initial(),plan=d.plans[0];
+ plan.exercises[2].optional=true;
+ const [a,b,c]=plan.exercises;
+ const press=exercise('器械上胸',30,[8,10,12]);
+ const fly=exercise('哑铃飞鸟',10,[12,15,20]);
+ d.library=[press,fly];
+ const draft=draftFor(plan,[
+  rowFor(press,{fixed:false,source:'library'}),
+  rowFor(fly,{fixed:false,source:'library'})
+ ],{mode:'library',group:'胸',count:2,skipFixed:[a.id,b.id]});
+ const reconciled=reconcileDayDraft(draft,plan,{training:d,now:NOW});
+ assert.deepEqual(reconciled.exercises.map(row=>row.id),[press.id,fly.id]);
+ assert.deepEqual(reconciled.skipFixed,[a.id,b.id]);
+ const payload=dayApplyPayload(reconciled);
+ assert.deepEqual(payload.ids,[press.id,fly.id]);
+ assert.deepEqual(payload.skipFixed,[a.id,b.id]);
+ d.library=d.library.filter(item=>item.id!==fly.id);
+ const narrowed=reconcileDayDraft(draft,plan,{training:d,now:NOW});
+ assert.deepEqual(narrowed.exercises.map(row=>row.id),[press.id]);
+ assert.deepEqual(narrowed.skipFixed,[a.id,b.id]);
+ d.library=d.library.filter(item=>item.id!==press.id);
+ assert.equal(reconcileDayDraft(draft,plan,{training:d,now:NOW}),null);
 });

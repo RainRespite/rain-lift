@@ -148,3 +148,16 @@
 .today-reco-row.done{color:var(--text);opacity:.75}
 .today-reco-row.next{background:var(--surface2);color:var(--accent);font-weight:650}
 .today-reco-summary{font-size:14px;color:var(--accent);margin:8px 0 0}
+
+.effort-prompt{margin:16px 0 0;border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:14px 16px}
+.effort-prompt p{display:flex;flex-direction:column;gap:4px;margin:0 0 10px;font-size:14px}
+.effort-prompt p span{color:var(--muted);font-size:13px}
+.effort-choices{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.effort-choices button{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:14px}
+.effort-choices .text-button{grid-column:1/-1;width:100%;text-align:center;min-height:40px}
+.baseline-card .editor-item{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.baseline-card .mini-actions{margin-top:0;flex-shrink:0}
+.baseline-card button[aria-pressed=true]{border-color:var(--accent);color:var(--accent);background:var(--surface2)}
+.ai-day-excluded{border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin:10px 0;background:var(--bg)}
+.ai-day-excluded .footnote{margin:4px 0}
+.ai-day-excluded .text-button{min-height:30px;padding:2px 4px}

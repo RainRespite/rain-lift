@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import {initial,exercise,start,record,finish} from '../dist/data.js';
 import {setPerformance} from '../dist/performance.js';
 import {buildDayDetail,buildDayEvidence} from '../dist/ai-plan.js';
-import {parseDayRecommendation} from '../dist/ai-day.js';
 
 const NOW=Date.parse('2026-11-29T12:00:00+08:00');
 const DAY=864e5;
@@ -62,20 +61,6 @@ test('bodyweight-plus-extra evidence suggests extra weight from the stored load'
  assert.equal(suggest.weight,7.5);
  assert.equal(suggest.baseWeight,5);
  assert.match(suggest.basis,/加 2\.5kg/);
-});
-
-test('wild AI numbers are pulled back to the evidence window and fixed rows use the suggestion',()=>{
- const plan={id:'p',name:'p',exercises:[{id:'e1',name:'卧推',unit:'kg',target:3,reps:[8,9,10],weight:40}]};
- const evidence={e1:{suggest:{sets:3,weight:42.5,baseWeight:40,step:2.5,mode:'external'}}};
- const wild=parseDayRecommendation(JSON.stringify({exercises:[{id:'e1',sets:9,reps:[6,7,8],weight:80,why:'冲一把'}]}),plan,{now:NOW,evidence});
- assert.equal(wild.exercises[0].weight,42.5);
- assert.equal(wild.exercises[0].sets,3);
- const missing=parseDayRecommendation(JSON.stringify({summary:'只给结论',exercises:[]}),plan,{now:NOW,evidence});
- assert.equal(missing.exercises[0].weight,42.5);
- assert.equal(missing.exercises[0].sets,3);
- const within=parseDayRecommendation(JSON.stringify({exercises:[{id:'e1',sets:4,reps:[8,9,10],weight:45,why:'到上限'}]}),plan,{now:NOW,evidence});
- assert.equal(within.exercises[0].weight,45);
- assert.equal(within.exercises[0].sets,4);
 });
 
 test('day evidence keeps five recent sessions with set counts for the AI',()=>{

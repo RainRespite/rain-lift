@@ -104,7 +104,7 @@ export async function streamChat({apiKey,model,messages,signal=null,onDelta=null
   const response=await fetchImpl(baseURL+'/chat/completions',{
    method:'POST',
    headers:{'content-type':'application/json',authorization:'Bearer '+apiKey.trim()},
-   body:JSON.stringify({model,messages,stream:true,temperature:0.3,max_tokens:maxTokens}),
+   body:JSON.stringify({model,messages,stream:true,temperature:0.3,max_tokens:maxTokens,enable_thinking:false}),
    signal:controller.signal
   });
   if(!response.ok){
